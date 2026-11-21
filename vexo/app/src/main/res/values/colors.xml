@@ -1,0 +1,11 @@
+<resources>
+    <color name="vexo_bg">#07070D</color>
+    <color name="vexo_surface">#12121C</color>
+    <color name="vexo_surface_hi">#1C1C2A</color>
+    <color name="vexo_text">#EEF0FF</color>
+    <color name="vexo_text_dim">#8A8FB0</color>
+    <color name="vexo_accent">#6E8BFF</color>
+    <color name="xiaomi_orange">#FF6900</color>
+    <color name="black">#000000</color>
+    <color name="white">#FFFFFF</color>
+</resources>

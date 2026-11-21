@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- stylized V for Vexo, centered in the adaptive safe zone -->
+    <path
+        android:pathData="M34,38 L48,38 L54,64 L60,38 L74,38 L62,78 A6,6 0 0 1 46,78 Z"
+        android:fillColor="#6E8BFF" />
+</vector>

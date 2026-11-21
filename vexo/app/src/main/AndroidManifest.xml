@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    <application
+        android:name=".VexoApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="false"
+        android:hardwareAccelerated="true"
+        android:theme="@style/Theme.Vexo"
+        tools:targetApi="34">
+
+        <!-- Entry: always plays the Vexo 3D intro first -->
+        <activity
+            android:name=".intro.IntroActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/Theme.Vexo.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".setup.FirstRunActivity"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Vexo.Fullscreen" />
+
+        <activity
+            android:name=".boot.BootMenuActivity"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Vexo.Fullscreen" />
+
+        <activity
+            android:name=".boot.BootSplashActivity"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.Vexo.Fullscreen" />
+
+        <activity
+            android:name=".os.ConsoleActivity"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Vexo.Fullscreen" />
+
+        <service
+            android:name=".os.ContainerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the selected Linux guest (proot) container" />
+        </service>
+    </application>
+</manifest>
