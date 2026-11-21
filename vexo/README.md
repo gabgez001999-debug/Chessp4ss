@@ -1,4 +1,6 @@
-# Vexo
+# Laptop on Tab
+
+App name: **Laptop on Tab**. Developer credit shown in the intro: *Vexo Made ts*.
 
 A boot-launcher for the Xiaomi Pad 7 (arm64). Plays a 3D intro, shows a boot menu,
 asks how much RAM to give the guest, shows the Xiaomi boot logo, then boots a Linux

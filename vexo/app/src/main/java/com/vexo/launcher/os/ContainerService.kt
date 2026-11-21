@@ -33,7 +33,7 @@ class ContainerService : Service() {
             )
         }
         return NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Vexo")
+            .setContentTitle("Laptop on Tab")
             .setContentText("$osName is running")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
