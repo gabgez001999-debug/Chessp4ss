@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Steuert OpCore Simplify ohne Menue und baut eine OpenCore-EFI fuer diesen PC.
+
+Standardantworten werden automatisch gegeben. Nur echte Entscheidungen
+(z.B. welche von zwei Grafikkarten) landen beim Benutzer.
+"""
+import argparse
+import importlib.util
+import json
+import os
+import plistlib
+import re
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+
+
+class Abbruch(Exception):
+    pass
+
+
+def lade_ocs(ordner):
+    sys.path.insert(0, ordner)
+    spec = importlib.util.spec_from_file_location("ocs", os.path.join(ordner, "OpCore-Simplify.py"))
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    return modul
+
+
+AUDIO_LAYOUT = {"id": None}
+
+
+def waehle_audio_layout(codec_layouts, bericht):
+    """OpCore Simplify wuerfelt das Standard-Layout. Besser: eins vom selben Hersteller."""
+    marke = bericht["Motherboard"]["Name"].split()[0].lower()
+    for geraet in bericht.get("Sound", {}).values():
+        layouts = codec_layouts.data.get(geraet.get("Device ID"))
+        if layouts:
+            passend = [l for l in layouts if re.search(r"\b{}\b".format(re.escape(marke)), l.comment.lower())]
+            return (passend or layouts)[0].id
+    return None
+
+
+def antworte(self, prompt="Press Enter to continue..."):
+    text = prompt.strip()
+    if text.startswith("Enter the ID of the codec layout") and AUDIO_LAYOUT["id"] is not None:
+        print("Audio-Layout: {} [automatisch]".format(AUDIO_LAYOUT["id"]))
+        return str(AUDIO_LAYOUT["id"])
+    if text.startswith("Press Enter") or "(default:" in text:
+        print(text + " [automatisch]")
+        return ""
+    if text.startswith("Build EFI for UEFI?"):
+        print(text + " [automatisch: yes]")
+        return "yes"
+    if text.startswith("Select a GPU combination"):
+        print("Tipp: Bei Laptops fast immer nur die eingebaute Intel/AMD-Grafik nehmen, nicht NVIDIA.")
+    try:
+        return input(prompt)
+    except EOFError:
+        raise Abbruch("Eingabe noetig, aber keine Konsole da: " + text)
+
+
+def kopf(self, text=None, width=68, resize=True):
+    # Kein Bildschirm-Loeschen: Meldungen sollen lesbar bleiben.
+    print("\n=== {} ===".format(text or self.script_name))
+
+
+def beenden(self):
+    raise Abbruch("OpCore Simplify hat abgebrochen. Der Grund steht direkt darueber.")
+
+
+def wlan_profile_windows():
+    """Liest gespeicherte WLANs als XML, das klappt in jeder Windows-Sprache."""
+    ns = {"w": "http://www.microsoft.com/networking/WLAN/profile/v1"}
+    profile = []
+    with tempfile.TemporaryDirectory(prefix="ocs_") as tmp:
+        subprocess.run(["netsh", "wlan", "export", "profile", "key=clear", "folder=" + tmp],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for name in sorted(os.listdir(tmp)):
+            if name.lower().endswith(".xml"):
+                eintrag = lies_wlan_xml(os.path.join(tmp, name), ns)
+                if eintrag:
+                    profile.append(eintrag)
+    return profile
+
+
+def lies_wlan_xml(pfad, ns=None):
+    ns = ns or {"w": "http://www.microsoft.com/networking/WLAN/profile/v1"}
+    wurzel = ET.parse(pfad).getroot()
+    ssid = wurzel.findtext("w:SSIDConfig/w:SSID/w:name", namespaces=ns)
+    key = wurzel.findtext(".//w:sharedKey/w:keyMaterial", namespaces=ns)
+    return (ssid, key) if ssid and key else None
+
+
+def waehle_wlan(self):
+    profile = wlan_profile_windows() if os.name == "nt" else []
+    if not profile:
+        print("Keine gespeicherten WLANs gefunden.")
+        return []
+    print("\nDein WLAN laeuft ueber itlwm. Der Installer braucht Internet, deshalb kommt")
+    print("EIN Netz samt Passwort im Klartext auf den Stick. Welches?")
+    for i, (ssid, _) in enumerate(profile, 1):
+        print("  {}. {}".format(i, ssid))
+    print("  0. keins (dann LAN-Kabel oder USB-Adapter benutzen)")
+    while True:
+        wahl = input("Nummer: ").strip()
+        if wahl.isdigit() and int(wahl) <= len(profile):
+            return [profile[int(wahl) - 1]] if int(wahl) else []
+
+
+def waehle_version(ocs, util, darwin, nativ, oclp):
+    ziel = "{}.99.99".format(darwin)
+    v = util.parse_darwin_version
+    if v(nativ[0]) <= v(ziel) <= v(nativ[-1]):
+        return ziel
+    if oclp and v(oclp[-1]) <= v(ziel) <= v(oclp[0]):
+        return ziel
+    name = ocs.os_data.get_macos_name_by_darwin
+    bereiche = ["{} bis {}".format(name(nativ[0]), name(nativ[-1]))]
+    if oclp:
+        bereiche.append("mit OCLP: {} bis {}".format(name(oclp[-1]), name(oclp[0])))
+    raise Abbruch("{} laeuft auf dieser Hardware nicht. Moeglich: {}".format(name(ziel), "; ".join(bereiche)))
+
+
+def pruefe_efi(ordner):
+    """Alles, was die config.plist laden will, muss auch wirklich da sein."""
+    oc = os.path.join(ordner, "EFI", "OC")
+    with open(os.path.join(oc, "config.plist"), "rb") as f:
+        cfg = plistlib.load(f)
+    soll = [os.path.join(ordner, "EFI", "BOOT", "BOOTx64.efi"), os.path.join(oc, "OpenCore.efi")]
+    soll += [os.path.join(oc, "Drivers", d["Path"]) for d in cfg["UEFI"]["Drivers"] if d["Enabled"]]
+    soll += [os.path.join(oc, "ACPI", a["Path"]) for a in cfg["ACPI"]["Add"] if a["Enabled"]]
+    for k in cfg["Kernel"]["Add"]:
+        if k["Enabled"]:
+            basis = os.path.join(oc, "Kexts", k["BundlePath"])
+            soll.append(os.path.join(basis, k["PlistPath"]))
+            if k["ExecutablePath"]:
+                soll.append(os.path.join(basis, k["ExecutablePath"]))
+    fehlt = [p for p in soll if not os.path.isfile(p)]
+    if fehlt:
+        raise Abbruch("Unvollstaendige EFI, es fehlen:\n  " + "\n  ".join(fehlt))
+    kexte = {k["BundlePath"].split("/")[0] for k in cfg["Kernel"]["Add"]}
+    if not {"Lilu.kext", "VirtualSMC.kext"} <= kexte:
+        raise Abbruch("Lilu oder VirtualSMC fehlt, damit bootet macOS nicht.")
+    if cfg["PlatformInfo"]["Generic"]["SystemSerialNumber"].startswith("A0000"):
+        print("WARNUNG: keine Seriennummer erzeugt, iCloud/iMessage/FaceTime werden so nicht gehen.")
+    return cfg, sorted(kexte)
+
+
+def baue(ocs, args):
+    from Scripts.datasets import codec_layouts
+    o = ocs.OCPE()
+    if args.bericht:
+        ok, fehler, _, bericht = o.v.validate_report(args.bericht)
+        if not ok:
+            raise Abbruch("Hardware-Bericht ungueltig: " + "; ".join(fehler))
+        if args.acpi:
+            o.ac.read_acpi_tables(args.acpi)
+    else:
+        sniffer = o.o.gather_hardware_sniffer()
+        if not sniffer:
+            raise Abbruch("Hardware-Erkennung geht nur unter Windows.")
+        ziel = os.path.join(args.ocs, "SysReport")
+        print("Lese Hardware aus, das dauert einen Moment...")
+        ausgabe = o.r.run({"args": [sniffer, "-e", "-o", ziel]})
+        if ausgabe[-1] != 0:
+            raise Abbruch("Hardware Sniffer meldet Fehler {}: {}".format(ausgabe[-1], ausgabe[1]))
+        ok, fehler, _, bericht = o.v.validate_report(os.path.join(ziel, "Report.json"))
+        if not ok:
+            raise Abbruch("Hardware-Bericht ungueltig: " + "; ".join(fehler))
+        o.ac.read_acpi_tables(os.path.join(ziel, "ACPI"))
+    if not o.ac.ensure_dsdt():
+        raise Abbruch("Keine ACPI-Tabellen (DSDT) gelesen. Script als Administrator starten.")
+
+    bericht, nativ, oclp_bereich, _ = o.c.check_compatibility(bericht)
+    AUDIO_LAYOUT["id"] = waehle_audio_layout(codec_layouts, bericht)
+    version = waehle_version(ocs, o.u, args.darwin, nativ, oclp_bereich)
+    hw, deaktiviert, oclp = o.h.hardware_customization(bericht, version)
+    modell = o.s.select_smbios_model(hw, version)
+    o.ac.select_acpi_patches(hw, deaktiviert)
+    oclp = o.k.select_required_kexts(hw, version, oclp, o.ac.patches)
+    o.s.smbios_specific_options(hw, modell, version, o.ac.patches, o.k)
+    if oclp and not o.show_oclp_warning(version):
+        raise Abbruch("Ohne OpenCore Legacy Patcher geht {} hier nicht.".format(
+            ocs.os_data.get_macos_name_by_darwin(version)))
+
+    # Fehlende AMD-Kernelpatches wuerde OpCore Simplify still ignorieren.
+    original = o.co.g.get_kernel_patches
+
+    def patches_oder_abbruch(name, url):
+        ergebnis = original(name, url)
+        if not ergebnis:
+            raise Abbruch("Kernel-Patches '{}' konnten nicht geladen werden. Internet pruefen.".format(name))
+        return ergebnis
+    o.co.g.get_kernel_patches = patches_oder_abbruch
+
+    o.o.gather_bootloader_kexts(o.k.kexts, version)
+    o.build_opencore_efi(hw, deaktiviert, modell, version, oclp)
+    cfg, kexte = pruefe_efi(o.result_dir)
+
+    if hw["Motherboard"]["Platform"] == "Laptop" and not any(k.startswith("Voodoo") for k in kexte):
+        print("WARNUNG: kein Treiber fuer Tastatur/Touchpad erkannt. Halte USB-Tastatur und -Maus bereit.")
+
+    info = {
+        "geraet": hw["Motherboard"]["Name"],
+        "macos": ocs.os_data.get_macos_name_by_darwin(version),
+        "smbios": modell,
+        "oclp_noetig": bool(oclp),
+        "deaktiviert": sorted(deaktiviert),
+        "bios": o.check_bios_requirements(bericht, hw),
+        "kexts": kexte,
+        "boot_args": cfg["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"],
+    }
+    with open(os.path.join(o.result_dir, "hackintosh-info.json"), "w", encoding="utf-8") as f:
+        json.dump(info, f, indent=2, ensure_ascii=False)
+    print("\nEFI fertig fuer {geraet}: {macos}, {smbios}".format(**info))
+    if deaktiviert:
+        print("Unter macOS NICHT nutzbar:\n  - " + "\n  - ".join(info["deaktiviert"]))
+    return info
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--ocs", required=True, help="Ordner von OpCore Simplify")
+    p.add_argument("--darwin", type=int, default=24, help="24 = macOS 15")
+    p.add_argument("--bericht", help="vorhandene Report.json statt eigener Erkennung")
+    p.add_argument("--acpi", help="Ordner mit ACPI-Tabellen zu --bericht")
+    args = p.parse_args()
+    args.ocs = os.path.abspath(args.ocs)
+
+    ocs = lade_ocs(args.ocs)
+    from Scripts import utils, wifi_profile_extractor
+    utils.Utils.request_input = antworte
+    utils.Utils.head = kopf
+    utils.Utils.exit_program = beenden
+    utils.Utils.adjust_window_size = lambda self, content="": None
+    wifi_profile_extractor.WifiProfileExtractor.get_profiles = waehle_wlan
+    try:
+        baue(ocs, args)
+    except Abbruch as e:
+        print("\nABBRUCH: {}".format(e))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
