@@ -36,6 +36,14 @@ Nur testen, ob die Hardware passt, ohne einen Stick anzufassen:
 - Realtek-WLAN (RTL8852BE und Verwandte, z.B. HP 255 G10): `AirPort_RTW89` und der alte WLAN-Stack kommen
   automatisch in die EFI, ein Root-Patch ist nicht nötig. Der Treiber ist eine Vorabversion. Für die
   Installation selbst besser ein LAN-Kabel nehmen.
+- **Startton:** kommt aus OpenCore, ist also bei jedem Start vor dem Menü zu hören. Bleibt es still, in der
+  `config.plist` unter `UEFI > Audio` für `AudioOutMask` nacheinander 1, 2, 4 und 8 testen. Hängt der Start
+  dort, `AudioSupport` auf `false` setzen.
+- **Externer Monitor:** Das erste Apple-Logo erscheint auf dem Bildschirm, den das BIOS beim Einschalten
+  benutzt. Monitor vorher anstecken, am besten per HDMI, und testweise mit zugeklapptem Deckel am Netzteil
+  starten. Zeigt schon das HP-Logo nur intern, kann OpenCore das nicht ändern. Sobald macOS seinen
+  Grafiktreiber geladen hat, übernimmt es den externen Monitor selbst.
+- Vom Stick aus siehst du Text statt Logo (`-v`, zur Fehlersuche). Nach `Nach-Installation.command` kommt das Logo.
 - Eigene Kexts in den Ordner `extra-kexts` neben dem Script legen, dann baut es sie mit ein. Beispiel:
   `RealtekBluetoothFirmware.kext` für Realtek-Bluetooth. Kexts laufen mit vollen Kernel-Rechten, also nur
   aus Quellen, denen du vertraust.

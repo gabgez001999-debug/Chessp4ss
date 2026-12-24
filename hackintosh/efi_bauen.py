@@ -169,6 +169,53 @@ def richte_rtw89_ein(ordner):
         raise Abbruch("SecureBootModel muss fuer dieses WLAN auf Disabled stehen.")
 
 
+def audio_pfad(hw):
+    """PCI-Pfad des Controllers mit den Lautsprechern (nicht HDMI-Audio)."""
+    for codec in hw.get("Sound", {}).values():
+        controller = codec.get("Controller Device ID")
+        if not controller or not codec.get("Audio Endpoints"):
+            continue
+        for geraet in hw.get("System Devices", {}).values():
+            if geraet.get("Device ID") == controller and geraet.get("PCI Path"):
+                return geraet["PCI Path"]
+    return ""
+
+
+def richte_chime_ein(ordner, oc_quelle, hw):
+    """Startton. OpCore Simplify raeumt Treiber und Sounddatei weg, also neu kopieren."""
+    oc = os.path.join(ordner, "EFI", "OC")
+    treiber = os.path.join(oc_quelle, "Drivers", "AudioDxe.efi")
+    sounds = os.path.join(oc_quelle, "Resources", "Audio")
+    ton = [f for f in (os.listdir(sounds) if os.path.isdir(sounds) else [])
+           if f.startswith("OCEFIAudio_VoiceOver_Boot.")]
+    if not os.path.isfile(treiber) or not ton:
+        print("HINWEIS: Startton-Dateien fehlen im OpenCore-Paket, der Chime bleibt aus.")
+        return False
+    shutil.copy(treiber, os.path.join(oc, "Drivers"))
+    os.makedirs(os.path.join(oc, "Resources", "Audio"), exist_ok=True)
+    for f in ton:
+        shutil.copy(os.path.join(sounds, f), os.path.join(oc, "Resources", "Audio"))
+
+    pfad, cfg = lade_config(ordner)
+    cfg["UEFI"]["ConnectDrivers"] = True
+    cfg["UEFI"]["Drivers"].append({"Arguments": "", "Comment": "Startton", "Enabled": True,
+                                   "HideVerbose": False, "LoadEarly": False, "Path": "AudioDxe.efi"})
+    # Leerer Pfad = erster Controller; -1 = alle Ausgaenge, da der Lautsprecher-Pin unbekannt ist.
+    cfg["UEFI"]["Audio"].update({"AudioSupport": True, "AudioDevice": audio_pfad(hw), "AudioCodec": 0,
+                                 "AudioOutMask": -1, "PlayChime": "Enabled"})
+    with open(pfad, "wb") as f:
+        plistlib.dump(cfg, f)
+    return True
+
+
+def richte_anzeige_ein(ordner):
+    """Logo auf dem Bildschirm, den das BIOS als Konsole anbietet, in dessen voller Aufloesung."""
+    pfad, cfg = lade_config(ordner)
+    cfg["UEFI"]["Output"].update({"ProvideConsoleGop": True, "Resolution": "Max", "UIScale": 0})
+    with open(pfad, "wb") as f:
+        plistlib.dump(cfg, f)
+
+
 def extra_kexts(ordner, quelle, darwin):
     """Nimmt Kexts auf, die der Benutzer selbst in extra-kexts gelegt hat."""
     if not os.path.isdir(quelle):
@@ -280,6 +327,8 @@ def baue(ocs, args):
     if rtw89:
         richte_rtw89_ein(o.result_dir)
     extra_kexts(o.result_dir, eigene, args.darwin)
+    chime = richte_chime_ein(o.result_dir, os.path.join(o.k.ock_files_dir, "OpenCorePkg", "EFI", "OC"), hw)
+    richte_anzeige_ein(o.result_dir)
     cfg, kexte = pruefe_efi(o.result_dir)
 
     if hw["Motherboard"]["Platform"] == "Laptop" and not any(k.startswith("Voodoo") for k in kexte):
@@ -291,6 +340,7 @@ def baue(ocs, args):
         "smbios": modell,
         "oclp_noetig": root_patch,
         "wlan_rtw89": rtw89,
+        "chime": chime,
         "deaktiviert": sorted(deaktiviert),
         "bios": o.check_bios_requirements(bericht, hw),
         "kexts": kexte,
