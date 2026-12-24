@@ -157,7 +157,7 @@ function crashFx() {
 
 // ---------- Zu Fuß ----------
 function walk(dt) {
-  const f = axis('down', 'up'), tn = axis('right', 'left'), st = axis('4', '6'), look = axis('8', '2'); const run = heldFor('up') > 0.9; P.turn = lerp(P.turn, tn, Math.min(1, dt * (tn ? 5 : 14))); P.yaw += P.turn * dt * 2.05; P.pitch = clamp(P.pitch + look * dt * 1.15, -1.25, 1.2); if (!look && f && Math.abs(P.pitch) > 0.02) P.pitch *= 1 - dt * 0.5;
+  const f = axis('down', 'up'), tn = axis('6', '4'), st = axis('left', 'right'), look = axis('8', '2'); const run = heldFor('up') > 0.9; P.turn = lerp(P.turn, tn, Math.min(1, dt * (tn ? 5 : 14))); P.yaw += P.turn * dt * 2.05; P.pitch = clamp(P.pitch + look * dt * 1.15, -1.25, 1.2); if (!look && f && Math.abs(P.pitch) > 0.02) P.pitch *= 1 - dt * 0.5;
   const sp = f > 0 ? (run ? 5.6 : 3.3) : 2.4, l = Math.hypot(f, st) || 1, sx = -Math.sin(P.yaw) * f / l + Math.cos(P.yaw) * st / l, sz = -Math.cos(P.yaw) * f / l - Math.sin(P.yaw) * st / l, k = Math.min(1, dt * (P.air ? 2 : 11)); P.v.x += (sx * sp - P.v.x) * k; P.v.z += (sz * sp - P.v.z) * k; P.v.y -= 9.81 * dt; P.pos.addScaledVector(P.v, dt);
   // Hindernisse
   statics.near(P.pos.x, P.pos.z, 0.34, near); for (const o of near) { if (o.y1 < P.pos.y + 0.35 || o.y0 > P.pos.y + 1.7) continue; if (o.r !== undefined) { const dx = P.pos.x - o.x, dz = P.pos.z - o.z, d = Math.hypot(dx, dz) || 1, m = o.r + 0.33; if (d < m) { P.pos.x += dx / d * (m - d); P.pos.z += dz / d * (m - d); } } else { const dx = P.pos.x - o.x, dz = P.pos.z - o.z, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c, ex = o.hx + 0.33 - Math.abs(lx), ez = o.hz + 0.33 - Math.abs(lz); if (ex > 0 && ez > 0) { let mx = 0, mz = 0; if (ex < ez) mx = ex * (Math.sign(lx) || 1); else mz = ez * (Math.sign(lz) || 1); P.pos.x += mx * o.c + mz * o.s; P.pos.z += -mx * o.s + mz * o.c; } } }
@@ -208,7 +208,7 @@ function rules(dt) {
 // ---------- Anzeige ----------
 const cache = {}; const set = (id, t) => { if (cache[id] !== t) { cache[id] = t; $(id).textContent = t; } }, wid = (id, x) => { const t = Math.round(x); if (cache[id] !== t) { cache[id] = t; $(id).style.transform = 'scaleX(' + t / 100 + ')'; $(id).parentNode.classList.toggle('knapp', t < 25); } };
 let hudT = 0, legend = '';
-const LEG = { auto: [['2', 'Gas'], ['8', 'Rückwärts'], ['5', 'Bremse'], ['4', 'Links'], ['6', 'Rechts'], ['3', 'Handbremse'], ['7', 'Hupe'], ['9', 'Kamera'], ['0', 'Aussteigen']], fuss: [['↑', 'Gehen'], ['← →', 'Drehen'], ['2 8', 'Hoch, runter schauen'], ['4 6', 'Seitlich'], ['3', 'Werkzeug'], ['5', 'Springen']] };
+const LEG = { auto: [['2', 'Gas'], ['8', 'Rückwärts'], ['5', 'Bremse'], ['4', 'Links'], ['6', 'Rechts'], ['3', 'Handbremse'], ['7', 'Hupe'], ['9', 'Kamera'], ['0', 'Aussteigen']], fuss: [['↑ ↓', 'Gehen'], ['← →', 'Seitlich gehen'], ['4 6', 'Links, rechts schauen'], ['2 8', 'Hoch, runter schauen'], ['3', 'Werkzeug'], ['5', 'Springen']] };
 function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.066; const c = P.car; wid('hp', P.hp); wid('hu', P.hunger); wid('du', P.durst);
   if (c) { set('kmh', String(Math.round(Math.abs(c.speed()) * 3.6))); set('gang', c.gear < 0 ? 'R' : String(c.gear)); wid('rpm', c.rpm / 70); $('rpm').parentNode.classList.toggle('rot', c.rpm > 6000); diagram(c); }

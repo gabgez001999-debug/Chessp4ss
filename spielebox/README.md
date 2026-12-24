@@ -6,13 +6,13 @@ Statisch: `index.html` auf einem beliebigen Webserver öffnen (nicht per Doppelk
 | Taste | Im Auto | Zu Fuß |
 |---|---|---|
 | 2 / 8 | Gas / Rückwärts | Hoch / runter schauen |
-| 4 / 6 | Links / Rechts | Seitlich gehen |
+| 4 / 6 | Links / Rechts | Links / rechts schauen |
 | 5 | Bremse | Springen |
 | 3 | Handbremse | Hand, Pistole, Hammer |
 | 1 | – | Gegenstand fallen lassen |
 | 7 / 9 | Hupe / Kamera | – |
 | 0 | Aussteigen | Einsteigen |
-| Pfeile | Umschauen | Gehen und drehen |
+| Pfeile | Umschauen | Gehen, auch seitlich |
 | OK | Auto umdrehen | Auspacken, nehmen, benutzen, schießen, schlagen |
 | Zurück | Pause | Pause |
 
