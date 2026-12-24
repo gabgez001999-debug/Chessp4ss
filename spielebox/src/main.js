@@ -2,8 +2,8 @@ import * as T from 'three';
 import { onKey, held, heldFor, axis, driveAxis, releaseAll, bindPad, isTouch } from './input.js';
 import * as A from './audio.js';
 import { World, rayBody, pointIn } from './physics.js';
-import { buildWorld, ground, statics, syncProps, props, breakProp, killProp, resetPlay, addProp, ring, surface } from './world.js';
-import { Car, cars, hooks, NAME, WR } from './car.js';
+import { buildWorld, ground, statics, syncProps, setView, props, breakProp, killProp, resetPlay, addProp, ring, surface } from './world.js';
+import { Car, cars, carQuality, hooks, NAME, WR } from './car.js';
 import { ViewModel, Cockpit, ITEMS } from './hands.js';
 import * as D from './drops.js';
 import * as fx from './fx.js';
@@ -11,7 +11,7 @@ import { MB, vcMat, clamp, lerp } from './mesh.js';
 
 const $ = id => document.getElementById(id), V = () => new T.Vector3(), v1 = V(), v2 = V(), v3 = V(), v4 = V();
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('spielebox.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('spielebox.' + k, JSON.stringify(v)); } catch (e) { /* privat */ } } };
-let ui = 'lade', mode = 'frei', R, scene, cam, phys, vm, cockpit, clock = 0, acc = 0, last = 0, shake = 0, toastT = 0;
+let ui = 'lade', mode = 'frei', R, scene, cam, phys, vm, cockpit, clock = 0, last = 0, shake = 0, toastT = 0;
 const P = { pos: V(), v: V(), yaw: 0, pitch: 0, car: null, hp: 100, hunger: 100, durst: 100, ammo: 12, cam: 0, step: 0, air: false, look: 0, lookV: 0, dead: 0, target: null, turn: 0, hurt: 0 };
 const cs = { pos: V(), yaw: 0, off: V(), vel: V(), pv: V() };
 const G = { next: 12, time: 0, gate: 0, score: 0, over: false, count: 0, boxT: 0 };
@@ -33,13 +33,13 @@ document.addEventListener('fullscreenchange', fsChange); document.addEventListen
 let sel = 0;
 function show(s) {
   const was = ui; ui = s; for (const k of ['tor', 'menu', 'pause', 'ende']) $(k).hidden = k !== s; $('hud').hidden = s !== 'spiel'; document.body.dataset.ui = s; if (s !== 'spiel') { A.silence(); releaseAll(); } sel = 0; focus(0); if (s === 'menu') { best(); cam.fov = 48; cam.updateProjectionMatrix(); }
-  if (s === 'spiel') { camFov(); if (was !== 'spiel') last = performance.now(); }
+  if (s === 'pause') grafikText(); if (s === 'spiel') { camFov(); if (was !== 'spiel') last = performance.now(); }
 }
 const btns = () => $(ui) ? [].slice.call($(ui).querySelectorAll('button')) : [];
 function focus(d) { const b = btns(); if (!b.length) return; sel = (sel + d + b.length) % b.length; b.forEach((x, i) => x.classList.toggle('an', i === sel)); if (d) A.synth('menue'); }
 function best() { const t = store.get('zeit'), s = store.get('crash'); $('bestZeit').textContent = t ? 'Bestzeit ' + fmt(t) : 'Noch keine Bestzeit'; $('bestCrash').textContent = s ? 'Rekord ' + s + ' Punkte' : 'Noch kein Rekord'; }
 const fmt = t => Math.floor(t / 60) + ':' + ('0' + (t % 60).toFixed(1)).slice(-4);
-const acts = { voll: torOk, frei: () => start('frei'), zeit: () => start('zeit'), crash: () => start('crash'), weiter: () => show('spiel'), auf: () => { if (P.car) P.car.flip(); show('spiel'); }, neu: () => start(mode), menu: () => show('menu') };
+const acts = { voll: torOk, frei: () => start('frei'), zeit: () => start('zeit'), crash: () => start('crash'), weiter: () => show('spiel'), auf: () => { if (P.car) P.car.flip(); show('spiel'); }, neu: () => start(mode), menu: () => show('menu'), grafik: () => { wahl = NAMEN[(NAMEN.indexOf(wahl) + 1) % 4]; store.set('grafik', wahl); setStufe(wahl === 'auto' ? (schwach ? 4 : 0) : WAHL[wahl]); grafikText(); } };
 document.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (b) acts[b.dataset.a](); });
 document.addEventListener('mouseover', e => { const b = e.target.closest('button[data-a]'); if (b) { const i = btns().indexOf(b); if (i >= 0 && i !== sel) { sel = i; focus(0); } } });
 history.replaceState({ a: 1 }, ''); history.pushState({ a: 2 }, ''); addEventListener('popstate', () => { history.pushState({ a: 2 }, ''); back(); });
@@ -57,10 +57,10 @@ let gangT; function gangAnzeige() { const e = $('gang'); e.classList.remove('neu
 let gate;
 function start(m) {
   mode = m; D.resetDrops(); fx.clearSkids(); resetPlay(m === 'crash'); G.over = false; G.time = m === 'crash' ? 120 : 0; G.gate = 0; G.score = 0; G.count = m === 'zeit' ? 3.99 : 0; G.next = m === 'frei' ? 9 : 1e9;
-  cars.forEach(c => { if (c.lost) { c.lost.forEach(l => { c.scene.remove(l.h); phys.remove(l.b); }); c.lost = null; } c.driver = c.ai ? 'ki' : null; if (c.ai) { c.ai.i = c.ai.s; c.ai.stop = false; } Object.assign(c.inp, { gas: 0, brake: 0, steer: 0, hand: 0 }); c.reset(); });
+  cars.forEach(c => { if (c.lost) { c.lost.forEach(l => { c.scene.remove(l.h); phys.remove(l.b); }); c.lost = null; } c.driver = c.ai ? 'ki' : null; if (c.ai) { c.ai.i = c.ai.s; c.ai.stop = false; c.ai.fern = false; c.ai.f = undefined; } Object.assign(c.inp, { gas: 0, brake: 0, steer: 0, hand: 0 }); c.reset(); if (m === 'zeit' && c.ai && c.ai.dir < 0) { c.ai.stop = true; c.driver = null; c.body.pos.set(-370, ground.height(-370, 370) + 0.6, 370); } }); // im Rennen kein Gegenverkehr
   const c = cars[0]; if (m === 'zeit') { const p = ring[4], q = ring[5]; c.home = [p.x, p.z, Math.atan2(p.x - q.x, p.z - q.z)]; } else c.home = HOME.slice(); c.reset();
   Object.assign(P, { hp: 100, hunger: m === 'frei' ? 82 : 100, durst: m === 'frei' ? 78 : 100, ammo: 12, dead: 0, pitch: 0, hurt: 0, cam: P.cam }); vm.clear(); vm.tool = 'frei'; vm.empty = false; vm.anim = null; vm.show();
-  gate.visible = m === 'zeit'; if (m === 'zeit') setGate(); enter(c, true); $('rahmen').style.opacity = 0; $('modus').hidden = m === 'frei'; show('spiel');
+  gate.visible = m === 'zeit'; if (m === 'zeit') setGate(); enter(c, true); rahmenO = -1; $('modus').hidden = m === 'frei'; show('spiel');
   toast(m === 'frei' ? 'Fahr los mit 2. Gleich fällt eine Kiste vom Himmel.' : m === 'zeit' ? 'Eine Runde, zwölf Tore.' : 'Zwei Minuten. Mach alles kaputt.', 4);
 }
 const HOME = [2.2, 30, 0];
@@ -192,8 +192,9 @@ const q1 = new T.Quaternion(), e1 = new T.Euler(), angle = a => Math.atan2(Math.
 function camFov() { cam.fov = P.car ? (P.cam === 0 ? 66 : 58) : 64; cam.near = P.car && P.cam === 0 ? 0.05 : 0.12; cam.updateProjectionMatrix(); }
 
 // ---------- Regeln ----------
+let rahmenO = -1;
 function rules(dt) {
-  toastT -= dt; if (toastT < 0) $('meldung').classList.remove('an'); P.hurt = Math.max(0, P.hurt - dt * 1.3); $('rahmen').style.opacity = P.dead ? clamp((3.2 - P.dead) * 0.7, 0, 1) : P.hurt * 0.55; $('rahmen').classList.toggle('tot', !!P.dead);
+  toastT -= dt; if (toastT < 0) $('meldung').classList.remove('an'); P.hurt = Math.max(0, P.hurt - dt * 1.3); const ro = P.dead ? clamp((3.2 - P.dead) * 0.7, 0, 1) : P.hurt * 0.55; if (ro !== rahmenO) { rahmenO = ro; $('rahmen').style.opacity = ro; $('rahmen').hidden = ro <= 0; } $('rahmen').classList.toggle('tot', !!P.dead);
   if (P.dead) { P.dead -= dt; if (P.dead <= 0) { P.dead = 0; revive(); } return; }
   if (mode === 'frei') {
     const run = !P.car && heldFor('up') > 0.9 ? 1.7 : 1; P.hunger = Math.max(0, P.hunger - dt * 0.23 * run); P.durst = Math.max(0, P.durst - dt * 0.31 * run); if (P.hunger <= 0 || P.durst <= 0) { P.hp -= dt * 1.6; if (P.hp <= 0) die(P.hunger <= 0 ? 'Vor Hunger umgekippt.' : 'Verdurstet.'); } else if (P.hunger > 50 && P.durst > 50) P.hp = Math.min(100, P.hp + dt * 0.7);
@@ -207,11 +208,11 @@ function rules(dt) {
 }
 // ---------- Anzeige ----------
 const cache = {}; const set = (id, t) => { if (cache[id] !== t) { cache[id] = t; $(id).textContent = t; } }, wid = (id, x) => { const t = Math.round(x); if (cache[id] !== t) { cache[id] = t; $(id).style.transform = 'scaleX(' + t / 100 + ')'; $(id).parentNode.classList.toggle('knapp', t < 25); } };
-let hudT = 0, legend = '';
+let bildN = 0, hudT = 0, legend = '';
 const LEG = { auto: [['2', 'Gas'], ['8', 'Rückwärts'], ['5', 'Bremse'], ['4', 'Links'], ['6', 'Rechts'], ['3', 'Handbremse'], ['7', 'Hupe'], ['9', 'Kamera'], ['0', 'Aussteigen']], fuss: [['↑ ↓', 'Gehen'], ['← →', 'Seitlich gehen'], ['4 6', 'Links, rechts schauen'], ['2 8', 'Hoch, runter schauen'], ['3', 'Werkzeug'], ['5', 'Springen']] };
 function hud(dt) {
   if ((hudT -= dt) > 0) return; hudT = 0.066; const c = P.car; wid('hp', P.hp); wid('hu', P.hunger); wid('du', P.durst);
-  if (c) { set('kmh', String(Math.round(Math.abs(c.speed()) * 3.6))); set('gang', c.gear < 0 ? 'R' : String(c.gear)); wid('rpm', c.rpm / 70); $('rpm').parentNode.classList.toggle('rot', c.rpm > 6000); diagram(c); }
+  if (c) { set('kmh', String(Math.round(Math.abs(c.speed()) * 3.6))); set('gang', c.gear < 0 ? 'R' : String(c.gear)); wid('rpm', c.rpm / 70); $('rpm').parentNode.classList.toggle('rot', c.rpm > 6000); if ((bildN = (bildN + 1) % 2) === 0) diagram(c); }
   const t = P.target; let a = ''; if (c) { if (c.upY() < 0.35 && c.body.v.length() < 3) a = 'OK|Auto umdrehen'; else if (c.engine <= 0) a = '0|Aussteigen und mit dem Hammer reparieren'; } else if (!vm.busy) { if (vm.item) { const d = ITEMS[vm.item]; a = 'OK|' + d.name + (d.art === 'essen' ? ' essen' : d.art === 'trinken' ? ' trinken' : ' einlegen') + '|1|Fallen lassen'; } else if (t) a = 'OK|' + (t.kind === 'kiste' ? 'Kiste auspacken' : ITEMS[t.it.kind].name + ' nehmen'); else { const n = nearCar(); if (n) a = (vm.tool === 'hammer' && !n.pristine ? 'OK|Reparieren|' : '') + '0|Einsteigen'; else if (vm.tool === 'pistole') a = 'OK|Schießen'; else if (vm.tool === 'hammer') a = 'OK|Zuschlagen'; } }
   if (cache.aktion !== a) { cache.aktion = a; const e = $('aktion'); e.textContent = ''; e.hidden = !a; const q = a.split('|'); for (let i = 0; i + 1 < q.length; i += 2) { const k = document.createElement('kbd'), s = document.createElement('span'); k.textContent = q[i]; s.textContent = q[i + 1]; e.append(k, s); } }
   const l = c ? 'auto' : 'fuss'; if (l !== legend) { legend = l; const e = $('tasten'); e.textContent = ''; for (const [k, s] of LEG[l]) { const d = document.createElement('div'), b = document.createElement('kbd'); b.textContent = k; d.append(b, s); e.append(d); } e.classList.remove('leise'); clearTimeout(legT); legT = setTimeout(() => e.classList.add('leise'), 14000); }
@@ -226,12 +227,23 @@ let legT, dctx; function diagram(c) { // Schadensbild von oben mit den vier Sto�
 }
 
 // ---------- Bildschleife mit automatischer Auflösung ----------
-let scale = 1, fT = 0, fN = 0, drops = 0, f0 = 0, s0 = 1, good = 0, base = 1, locked = 0; export const stats = { fps: 0 };
-function resize() { const w = innerWidth, h = innerHeight; base = Math.min(devicePixelRatio || 1, 1.5); base = Math.min(base, 1920 / w); R.setPixelRatio(base * scale); R.setSize(w, h, false); cam.aspect = vm.cam.aspect = w / h; cam.updateProjectionMatrix(); vm.cam.updateProjectionMatrix(); fx.setFxHeight(h * base * scale); }
-function adapt(dt) { fT += dt; fN++; if (fT < 1.5) return; const f = fN / fT; stats.fps = f; fT = fN = 0; if (locked > 0) { locked--; return; } if (f < 56 && scale > 0.5) { if (drops >= 2 && f < f0 * 1.06) { scale = s0; locked = 80; drops = 0; } else { if (!drops) { f0 = f; s0 = scale; } drops++; scale = Math.max(0.5, scale - 0.1); } resize(); } else { if (f >= 56) drops = 0; if (f > 59 && scale < 1 && ++good > 8) { good = 0; scale = Math.min(1, scale + 0.1); locked = 1; resize(); } } }
-const DT = 1 / 120;
+// Stufen: [Detail, Auflösung]. Automatik geht so weit runter, bis es flüssig ist.
+const STUFEN = [[2, 1], [2, 0.8], [1, 0.8], [1, 0.67], [0, 0.6], [0, 0.5], [0, 0.4]], WAHL = { auto: 'Automatisch', hoch: 0, mittel: 3, niedrig: 5 }, NAMEN = ['auto', 'hoch', 'mittel', 'niedrig'];
+const schwach = /Android/i.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) <= 4;
+let wahl = store.get('grafik') || 'auto', stufe = store.get('stufe'), fT = 0, fN = 0, ziel = 58, vorher = 0, gut = 0, ruhe = 2, hochVerbot = 0, base = 1; export const stats = { fps: 0 };
+if (typeof stufe !== 'number' || !STUFEN[stufe]) stufe = schwach ? 4 : 0;
+function setStufe(n) { stufe = clamp(n, 0, STUFEN.length - 1); const q = STUFEN[stufe][0]; setView(q); carQuality(q); resize(); ruhe = 1; vorher = 0; if (wahl === 'auto') store.set('stufe', stufe); }
+function grafikText() { $('grafik').textContent = 'Grafik: ' + { auto: 'Automatisch', hoch: 'Hoch', mittel: 'Mittel', niedrig: 'Niedrig' }[wahl]; $('fps').textContent = stats.fps ? 'Zuletzt ' + Math.round(stats.fps) + ' Bilder pro Sekunde' : ''; }
+function resize() { const w = innerWidth, h = innerHeight; base = Math.min(devicePixelRatio || 1, 1.5, 1920 / w); const k = Math.max(Math.min(base * STUFEN[stufe][1], 1920 / w), Math.min(base, 480 / w)); R.setPixelRatio(k); R.setSize(w, h, false); cam.aspect = vm.cam.aspect = w / h; cam.updateProjectionMatrix(); vm.cam.updateProjectionMatrix(); fx.setFxHeight(h * k); }
+function adapt(dt) {
+  fT += dt; fN++; if (fT < 1.2) return; const f = stats.fps = fN / fT; fT = fN = 0; if (wahl !== 'auto') return; if (ruhe > 0) { ruhe--; return; }
+  // Fernseher mit 50 Hz: mehr als 50 geht nicht, also dort zufrieden sein
+  if (vorher && f > 46 && f < 51.5 && Math.abs(f - vorher) < 1.5) ziel = 48;
+  if (f < ziel - 3 && stufe < STUFEN.length - 1) { const n = stufe + (f < 32 ? 2 : 1); gut = 0; hochVerbot = 40; setStufe(n); vorher = f; } else if (f >= ziel - 1 && stufe > 0) { if (hochVerbot > 0) hochVerbot--; else if (++gut > 8) { gut = 0; hochVerbot = 60; setStufe(stufe - 1); } } else gut = 0;
+}
+// Physik in gleich großen Teilschritten pro Bild: kein Zittern zwischen Bild und Bewegung
 function sim(dt) {
-  acc += Math.min(dt, 0.05); let n = 0; while (acc >= DT && n < 6) { phys.step(DT); acc -= DT; n++; } if (n === 6) acc = 0; while (pending.length) { const q = pending.shift(); if (!q.dead) explode(q); } crashFx();
+  const d = Math.min(dt, 0.05), n = clamp(Math.ceil(d * 115), 1, 6), h = d / n; for (let i = 0; i < n; i++) phys.step(h); while (pending.length) { const q = pending.shift(); if (!q.dead) explode(q); } crashFx();
 }
 function carFx(c, dt) {
   const d = c.g.position.distanceTo(cam.position); if (d > 90) return; const f = P.cam === 0 && c === P.car; if (c.engine < 60 && c.driver || c.engine <= 0) { const k = 1 - c.engine / 60; if (Math.random() < dt * (4 + k * 16)) { c.body.toWorld(v1.set(f ? 0.3 : 0, 0.42, -1.4), v2); fx.smoke(v2, c.engine > 25 ? 0xe9e6e0 : 0x37322f, 0.8 + k, f ? 0.16 : 0.35, 1.3); } if (c.engine <= 0 && c.dmg > 85 && Math.random() < dt * 22) { c.body.toWorld(v1.set((Math.random() - 0.5) * 0.7, 0.35, -1.4), v2); fx.puff(v2.x, v2.y, v2.z, 0, 1.6, 0, 0.45, 0.35, 0.2, Math.random() < 0.5 ? 0xff8a1f : 0xffd873, 0.8); } }
@@ -240,7 +252,7 @@ function carFx(c, dt) {
 let orbit = 2.2;
 export function tick(dt) {
   clock += dt; const play_ = ui === 'spiel';
-  if (play_ || ui === 'menu' || ui === 'ende') { const bodies = phys.bodies.filter(b => b.car); for (const c of cars) c.think(dt, bodies); sim(dt); }
+  if (play_ || ui === 'menu' || ui === 'ende') { const bodies = phys.bodies.filter(b => b.car); for (const c of cars) { if (c.ai) c.ai.cam = cam.position; c.think(dt, bodies); } sim(dt); }
   if (play_) { shake = Math.max(0, shake - dt * 2.4); if (P.car) drive(dt); else walk(dt); vm.update(dt, P.car ? 0 : Math.hypot(P.v.x, P.v.z), P.turn, axis('8', '2')); rules(dt); }
   else if (ui === 'menu' || ui === 'lade' || ui === 'tor') { orbit += dt * 0.09; const b = cars[0].body.pos, w = innerWidth / innerHeight > 1.1 ? 1 : 0; cam.position.set(b.x + Math.cos(orbit) * 5.7, b.y + 0.55, b.z + Math.sin(orbit) * 5.7); cam.lookAt(v1.set(b.x - Math.sin(orbit) * 1.75 * w, b.y + 0.3 - (1 - w), b.z + Math.cos(orbit) * 1.75 * w)); }
   D.updateDrops(dt, cam.position); for (const c of cars) { c.frame(dt, cam.position); if (ui === 'spiel') carFx(c, dt); } for (const o of props) if (o.water > 0) { o.water -= dt; for (let i = 0; i < 2; i++) fx.puff(o.x, ground.height(o.x, o.z) + 0.1, o.z, (Math.random() - 0.5) * 1.6, 6.5 + Math.random() * 2, (Math.random() - 0.5) * 1.6, 1.5, 0.22, 0.4, 0xd5ecf4, 0.6, 9.8); }
@@ -252,13 +264,13 @@ document.addEventListener('visibilitychange', () => { A.mute(document.hidden); i
 
 let sky;
 function init() {
-  try { R = new T.WebGLRenderer({ canvas: $('bildschirm'), antialias: (devicePixelRatio || 1) >= 1 && !isTouch, powerPreference: 'high-performance', stencil: false }); } catch (e) { $('torTitel').textContent = 'Kein WebGL'; $('torText').textContent = 'Dieser Browser kann keine 3D-Grafik anzeigen. Probiere Chrome auf der Box.'; $('torKnopf').hidden = true; return; }
+  try { R = new T.WebGLRenderer({ canvas: $('bildschirm'), antialias: !schwach && !isTouch, powerPreference: 'high-performance', stencil: false }); } catch (e) { $('torTitel').textContent = 'Kein WebGL'; $('torText').textContent = 'Dieser Browser kann keine 3D-Grafik anzeigen. Probiere Chrome auf der Box.'; $('torKnopf').hidden = true; return; }
   R.autoClear = false; scene = new T.Scene(); cam = new T.PerspectiveCamera(60, 1, 0.1, 900); phys = new World(ground, statics); fx.initFx(scene); buildWorld(scene, phys); sky = scene.getObjectByName('sky'); D.initDrops(scene, phys); vm = new ViewModel(); cockpit = new Cockpit();
   new Car(scene, phys, 'limousine', 0xb3191f, ...HOME); [['kombi', 0x2f5f86, -47.6, 13, 0], ['coupe', 0xf0b400, -53.6, 13, 0], ['limousine', 0xe9e6df, -38.6, 13, 0], ['coupe', 0x1d3b33, -92.3, -40, Math.PI], ['kombi', 0x7a7f84, 40, -87.7, Math.PI / 2], ['limousine', 0x26282c, 87.6, 32, Math.PI], ['coupe', 0x8c2f5b, 20, 92.3, -Math.PI / 2]].forEach(a => new Car(scene, phys, a[0], a[1], a[2], a[3], a[4]));
   [[60, 'kombi', 0xd9d2c2, 1], [190, 'limousine', 0x476a4a, 1], [300, 'coupe', 0x3a6ea5, -1]].forEach(([i, t, c, d]) => { const p = ring[i], q = ring[i + d], l = Math.hypot(q.x - p.x, q.z - p.z), k = new Car(scene, phys, t, c, p.x - (q.z - p.z) / l * 2.1, p.z + (q.x - p.x) / l * 2.1, Math.atan2(p.x - q.x, p.z - q.z)); k.ai = { i, s: i, dir: d }; k.driver = 'ki'; });
   const m = new MB(); for (const s of [-1, 1]) m.cyl(s * 6, 3, 0, 0.12, 0.12, 6, 0xe9e6df, 8); for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) m.box(-5.5 + i, 5.25 + j * 0.6, 0, 1, 0.6, 0.08, (i + j) % 2 ? 0x141414 : 0xffffff); gate = new T.Mesh(m.build(), vcMat); gate.visible = false; scene.add(gate);
-  wire(); addEventListener('resize', resize); resize(); camFov(); if (isTouch) { $('fern').hidden = false; document.body.classList.add('touch'); bindPad($('fern')); }
+  wire(); addEventListener('resize', resize); setStufe(wahl === 'auto' ? stufe : WAHL[wahl]); camFov(); if (isTouch) { $('fern').hidden = false; document.body.classList.add('touch'); bindPad($('fern')); }
   A.preload(() => {}); $('torKnopf').disabled = false; $('torText').textContent = 'Bitte geh zuerst ins Vollbild.'; $('torKnopf').textContent = 'Vollbild an'; show('tor'); last = performance.now(); requestAnimationFrame(loop);
 }
-if (location.hash === '#test') window.__spiel = { P, G, cars, phys: () => phys, tick, render, start, show, vm: () => vm, D, stats, cam: () => cam, key: gameKey, R: () => R, props, get ring() { return ring; }, ground, pending, scaleOf: () => scale };
+if (location.hash === '#test') window.__spiel = { P, G, cars, phys: () => phys, tick, render, start, show, vm: () => vm, D, stats, cam: () => cam, key: gameKey, R: () => R, props, get ring() { return ring; }, ground, pending, stufe: () => stufe, setStufe, adapt };
 (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('700 20px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve()).catch(() => {}).then(() => setTimeout(init, 30));

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { MB, mat, vcMat, canvasTex, rnd, clamp, sm, lerp } from './mesh.js';
+import { MB, mat, vcMat, bakedMat, bake, canvasTex, rnd, clamp, sm, lerp } from './mesh.js';
 import { Statics, Body } from './physics.js';
 
 export const SIZE = 800, STEP = 4, N = SIZE / STEP, HALF = SIZE / 2;
@@ -97,7 +97,7 @@ function defs() {
 export const props = []; // {mesh, body|null, st|null, def, dead}
 let scene, phys;
 export function addProp(kind, x, z, yaw = 0, y) {
-  const d = PROP[kind], me = new T.Mesh(d.g, vcMat), o = { kind, d, mesh: me, x, z }; scene.add(me); me.rotation.y = yaw;
+  const d = PROP[kind], me = new T.Object3D(), o = { kind, d, mesh: me, x, z }; me.rotation.y = yaw;
   const gy = y !== undefined ? y : ground.height(x, z);
   if (d.breakP) { me.position.set(x, gy, z); o.st = statics.add({ x, z, r: d.r, y0: gy - 1, y1: gy + d.tall, breakP: d.breakP, prop: o }); }
   else dyn(o, x, gy + d.h[1] + 0.005, z, yaw);
@@ -111,15 +111,18 @@ export function breakProp(o, p, vel) {
 }
 const tmp = new T.Vector3();
 export function syncProps(cam) {
-  for (const k of chunks) k.m.visible = (k.x - cam.x) ** 2 + (k.z - cam.z) ** 2 < 164000; // hinter dem Dunst nichts zeichnen
-  for (const g of groves) { const d = (g.c.x - cam.x) ** 2 + (g.c.z - cam.z) ** 2, far = d > 8100; g.lo.visible = far && d < 140000; g.hi.visible = !far; }
+  for (const k of chunks) k.m.visible = (k.x - cam.x) ** 2 + (k.z - cam.z) ** 2 < (view.fog + 75) ** 2; // hinter dem Dunst nichts zeichnen
+  for (const g of groves) { const d = (g.c.x - cam.x) ** 2 + (g.c.z - cam.z) ** 2, far = d > view.tree; g.lo.visible = far && d < (view.fog + 40) ** 2; g.hi.visible = !far; }
+  // Alle gleichen Dinge in einem einzigen Zeichenaufruf
+  for (const k in PROP) { const d = PROP[k]; if (!d.im) { d.im = new T.InstancedMesh(d.g, vcMat, 90); d.im.frustumCulled = false; scene.add(d.im); } d.n = 0; }
   for (const o of props) {
-    const m = o.mesh; if (o.dead) continue;
-    if (o.body && !(o.body.sleep && o.synced)) { m.position.copy(o.body.pos); m.quaternion.copy(o.body.q); if (o.yoff) m.position.sub(tmp.set(0, o.yoff, 0).applyQuaternion(o.body.q)); o.synced = o.body.sleep; }
-    const dx = m.position.x - cam.x, dz = m.position.z - cam.z; m.visible = dx * dx + dz * dz < (o.d.tall ? 12000 : 3600);
+    if (o.dead) continue; const m = o.mesh, d = o.d;
+    if (!o.mx || (o.body && !(o.body.sleep && o.synced))) { if (o.body) { m.position.copy(o.body.pos); m.quaternion.copy(o.body.q); if (o.yoff) m.position.sub(tmp.set(0, o.yoff, 0).applyQuaternion(o.body.q)); o.synced = o.body.sleep; } m.updateMatrix(); o.mx = true; }
+    const dx = m.position.x - cam.x, dz = m.position.z - cam.z; if (d.n < 90 && dx * dx + dz * dz < (d.tall ? view.tall : view.small)) d.im.setMatrixAt(d.n++, m.matrix);
   }
+  for (const k in PROP) { const d = PROP[k]; d.im.count = d.n; d.im.visible = d.n > 0; if (d.n) { const a = d.im.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, d.n * 16); a.needsUpdate = true; } }
 }
-export function killProp(o) { if (o.dead) return; o.dead = true; o.mesh.visible = false; scene.remove(o.mesh); if (o.body) phys.remove(o.body); if (o.st) statics.remove(o.st); }
+export function killProp(o) { if (o.dead) return; o.dead = true; if (o.body) phys.remove(o.body); if (o.st) statics.remove(o.st); }
 
 // ---------- Aufbau ----------
 export function buildWorld(sc, ph) {
@@ -136,7 +139,7 @@ function terrain() {
     }
     const W = C + 1; for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const a = j * W + i; ix.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(ix); g.computeVertexNormals();
-    const m = new T.Mesh(g, vcMat); m.matrixAutoUpdate = false; scene.add(m); chunks.push({ m, x: (ci + C / 2) * STEP - HALF, z: (cj + C / 2) * STEP - HALF });
+    const m = new T.Mesh(bake(g), bakedMat); m.matrixAutoUpdate = false; scene.add(m); chunks.push({ m, x: (ci + C / 2) * STEP - HALF, z: (cj + C / 2) * STEP - HALF });
   }
 }
 function grain(c, w, h, base, amt, n) { c.fillStyle = base; c.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const s = Math.random(); c.fillStyle = `rgba(${s > 0.5 ? '255,245,230' : '0,0,0'},${Math.random() * amt})`; c.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); } }
@@ -158,13 +161,13 @@ function roadMeshes() {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(ix); g.computeVertexNormals();
     if (type === 1 || 1) { const nn = g.attributes.normal; if (nn.getY(0) < 0) { for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } g.setIndex(ix); g.computeVertexNormals(); } }
     tex[type].anisotropy = aniso;
-    const me = new T.Mesh(g, new T.MeshLambertMaterial({ map: tex[type], polygonOffset: true, polygonOffsetFactor: -2 - ri * 0.1, polygonOffsetUnits: -4 - ri })); me.matrixAutoUpdate = false; me.renderOrder = 1; scene.add(me);
+    const me = new T.Mesh(bake(g), new T.MeshBasicMaterial({ vertexColors: true, map: tex[type], polygonOffset: true, polygonOffsetFactor: -2 - ri * 0.1, polygonOffsetUnits: -4 - ri })); me.matrixAutoUpdate = false; me.renderOrder = 1; scene.add(me);
   });
   // Kreuzungen
   const m = new MB(); for (const x of [-90, 0, 90]) for (const z of [-90, 0, 90]) m.box(x, 0.028, z, 9, 0.03, 9, 0x5d5a58);
-  const k = new T.Mesh(m.build(), new T.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -20 })); k.renderOrder = 2; scene.add(k);
+  const k = new T.Mesh(bake(m.build()), new T.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -20 })); k.renderOrder = 2; scene.add(k);
   const z = new MB(); for (const x of [-90, 0, 90]) for (const y of [-90, 0, 90]) for (let i = -3; i <= 3; i++) { z.box(x + i * 1.15, 0.05, y + 6, 0.55, 0.01, 2.4, 0xe9e3d6); z.box(x + 6, 0.05, y + i * 1.15, 2.4, 0.01, 0.55, 0xe9e3d6); }
-  const zm = new T.Mesh(z.build(), new T.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -30 })); zm.renderOrder = 3; scene.add(zm);
+  const zm = new T.Mesh(bake(z.build()), new T.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -30 })); zm.renderOrder = 3; scene.add(zm);
 }
 const shadows = []; // für die gebackene Stadt-Schattenkarte
 const SUN = new T.Vector3(-0.62, 0.55, 0.45).normalize();
@@ -229,7 +232,7 @@ function town() {
     const n = ring.length, p = ring[i % n], q = ring[(i + 1) % n], l = Math.hypot(q.x - p.x, q.z - p.z), ox = (q.z - p.z) / l, oz = -(q.x - p.x) / l; const sg = (p.x * ox + p.z * oz) > 0 ? 1 : -1, x = (p.x + q.x) / 2 + ox * 6 * sg, z = (p.z + q.z) / 2 + oz * 6 * sg, y = base(x, z), yaw = Math.atan2(q.x - p.x, q.z - p.z);
     etc.box(x, y + 0.62, z, 0.08, 0.3, l + 0.15, 0xc3c8ca, 0, yaw).box(x + ox * 0.1 * sg, y + 0.35, z + oz * 0.1 * sg, 0.1, 0.8, 0.12, 0x8b9194, 0, yaw); statics.add({ x, z, yaw, hx: 0.09, hz: l / 2 + 0.08, y0: y - 1, y1: y + 0.8 });
   }
-  scene.add(new T.Mesh(wall.build(true), new T.MeshLambertMaterial({ vertexColors: true, map: facadeTex() })), new T.Mesh(shop.build(true), new T.MeshLambertMaterial({ vertexColors: true, map: shopTex() })), new T.Mesh(etc.build(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })));
+  scene.add(new T.Mesh(bake(wall.build(true)), new T.MeshBasicMaterial({ vertexColors: true, map: facadeTex() })), new T.Mesh(bake(shop.build(true)), new T.MeshBasicMaterial({ vertexColors: true, map: shopTex() })), new T.Mesh(bake(etc.build()), new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
 }
 function bakeShadows() {
   // Schlagschatten der Häuser in eine Textur backen: weich, ohne Echtzeit-Kosten
@@ -250,7 +253,8 @@ function bakeShadows() {
 }
 function clear(x, z, r) { for (const { P, w } of roads) for (const p of P) { const dx = p.x - x, dz = p.z - z, q = w / 2 + r; if (dx * dx + dz * dz < q * q) return false; } return !statics.near(x, z, r, []).length; }
 export const isFree = clear;
-const groves = [], chunks = [];
+const groves = [], chunks = []; export const view = { fog: 330, tree: 8100, tall: 12000, small: 3600 };
+export function setView(q) { Object.assign(view, [{ fog: 175, tree: 900, tall: 6400, small: 1600 }, { fog: 240, tree: 3000, tall: 9000, small: 2500 }, { fog: 330, tree: 8100, tall: 12000, small: 3600 }][q]); scene.fog.near = view.fog * 0.33; scene.fog.far = view.fog; }
 function trees(d) {
   const A = new MB().cyl(0, 1, 0, 0.14, 0.24, 2.4, 0x6b4a30, d ? 6 : 3).ball(0, 3.6, 0, 1.75, 0x7f9238, 0.95, d).ball(0.8, 2.9, 0.4, 1.1, 0x6b7f30, 1, d).ball(-0.7, 4.5, -0.2, 1.05, 0x9aa644, 1, d).build();
   const B = new MB().cyl(0, 0.7, 0, 0.13, 0.2, 1.6, 0x5c4029, d ? 6 : 3).cyl(0, 2.2, 0, 0.9, 1.75, 2, 0x4f6a35, d ? 8 : 5).cyl(0, 3.7, 0, 0.5, 1.35, 1.9, 0x58753a, d ? 8 : 5).cyl(0, 5.2, 0, 0, 0.95, 1.9, 0x648243, d ? 8 : 5).build();
@@ -263,7 +267,7 @@ function nature() {
   for (let i = 0; i < 30; i++) { const x = rnd(12, 78), z = -rnd(12, 78); if (Math.abs(x - 45) > 4 && Math.abs(z + 45) > 4 && Math.hypot(x - 45, z + 45) > 9 && clear(x, z, 2)) put(x, z, i % 3 ? 0 : 2); }
   const m = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
   for (const a in S) { // je Feld ein Mesh, in der Ferne eine einfache Fassung
-    const l = S[a], mk = G => { const b = new MB(); l.forEach(([x, z, k, s, r], i) => b.add(G[k], m.compose(new T.Vector3(x, base(x, z) - 0.1, z), q.setFromAxisAngle(up, r), new T.Vector3(s, s * rndless(i), s)), null)); const e = new T.Mesh(b.build(), vcMat); e.matrixAutoUpdate = false; scene.add(e); return e; };
+    const l = S[a], mk = G => { const b = new MB(); l.forEach(([x, z, k, s, r], i) => b.add(G[k], m.compose(new T.Vector3(x, base(x, z) - 0.1, z), q.setFromAxisAngle(up, r), new T.Vector3(s, s * rndless(i), s)), null)); const e = new T.Mesh(bake(b.build()), bakedMat); e.matrixAutoUpdate = false; scene.add(e); return e; };
     const hi = mk(trees(1)), lo = mk(trees(0)); hi.geometry.computeBoundingSphere(); groves.push({ hi, lo, c: hi.geometry.boundingSphere.center });
   }
   bakeShadows();
@@ -300,7 +304,7 @@ function tests() {
   };
   ramp(-45, 52, 0, 2.6, 4.5, 1.5); ramp(-62, 40, Math.PI / 2, 2.6, 3.5, 0.9);
   const f = k => { const p = ring[k], q = ring[k + 1]; return [p.x, p.z, Math.atan2(p.x - q.x, p.z - q.z)]; }; const [rx, rz, ry] = f(70); ramp(rx + Math.cos(ry) * 7.2, rz - Math.sin(ry) * 7.2, ry, 1.9, 5, 1.25);
-  const me = new T.Mesh(vis.build(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8 })); me.renderOrder = 2; scene.add(me);
+  const me = new T.Mesh(bake(vis.build()), new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8 })); me.renderOrder = 2; scene.add(me);
 }
 function street() {
   for (const s of [-90, 0, 90]) for (let t = -72; t <= 72; t += 24) { if (Math.abs(t) < 8) continue; addProp('laterne', s + 5.3, t, Math.PI); if (s) addProp('laterne', t, s - 5.3, -Math.PI / 2); }

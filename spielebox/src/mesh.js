@@ -35,6 +35,14 @@ export class MB {
 }
 const BOX = new T.BoxGeometry(1, 1, 1);
 export const vcMat = new T.MeshLambertMaterial({ vertexColors: true });
+// Licht fest in die Eckfarben rechnen: sieht aus wie vorher, kostet die Grafikeinheit fast nichts
+export const bakedMat = new T.MeshBasicMaterial({ vertexColors: true });
+const SUNV = new T.Vector3(-0.62, 0.55, 0.45).normalize(), HS = new T.Color(0xdfe9ff), HG = new T.Color(0x9c8460), SC = new T.Color(0xffdcae);
+export function bake(g) {
+  const n = g.attributes.normal, N = n.count; let c = g.attributes.color; if (!c) { c = new T.BufferAttribute(new Float32Array(N * 3).fill(1), 3); g.setAttribute('color', c); }
+  for (let i = 0; i < N; i++) { const x = n.getX(i), y = n.getY(i), z = n.getZ(i), k = 0.5 * y + 0.5, d = Math.max(0, x * SUNV.x + y * SUNV.y + z * SUNV.z) * 2.7, f = q => ((HG[q] + (HS[q] - HG[q]) * k) * 1.75 + SC[q] * d) / Math.PI; c.setXYZ(i, c.getX(i) * f('r'), c.getY(i) * f('g'), c.getZ(i) * f('b')); }
+  g.deleteAttribute('normal'); return g;
+}
 export function canvasTex(w, h, draw, repeat = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping; return t;

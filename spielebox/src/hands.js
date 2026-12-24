@@ -16,9 +16,18 @@ export class Hand {
     const g = geos(); this.g = new T.Group(); this.inner = new T.Group(); this.inner.scale.x = side; this.g.add(this.inner); this.side = side; this.inner.add(new T.Mesh(g.palm, vcMat)); this.f = [];
     for (let i = 0; i < 4; i++) { const k = [0.96, 1.06, 1, 0.82][i], a = new T.Mesh(g.a, vcMat), b = new T.Mesh(g.b, vcMat), c = new T.Mesh(g.c, vcMat); a.position.set(-0.031 + i * 0.0207, 0.002, -0.096); a.scale.set(1, 1, k); b.position.z = -0.04; c.position.z = -0.028; a.add(b); b.add(c); this.inner.add(a); this.f.push([a, b, c, (i - 1.4) * -0.07]); }
     this.t = [new T.Mesh(g.t1, vcMat), new T.Mesh(g.t2, vcMat)]; this.t[0].position.set(-0.036, -0.006, -0.036); this.t[1].position.z = -0.037; this.t[0].add(this.t[1]); this.inner.add(this.t[0]);
-    this.hold = new T.Group(); this.hold.position.set(0, -0.033, -0.088); this.hold.rotation.z = side * Math.PI / 2; this.g.add(this.hold); this.curl(0.35);
+    this.hold = new T.Group(); this.hold.position.set(0, -0.033, -0.088); this.hold.rotation.z = side * Math.PI / 2; this.g.add(this.hold); this.baked = {}; this.still = 0; this.bm = new T.Mesh(new T.BufferGeometry(), vcMat); this.curl(0.35);
   }
-  curl(c, th = c) { for (let i = 0; i < 4; i++) { const [a, b, d, s] = this.f[i], k = c + i * 0.03; a.rotation.set(-k * 1.45, s * (1 - c), 0); b.rotation.x = -k * 1.65; d.rotation.x = -k * 1.05; } this.t[0].rotation.set(-0.25 - th * 0.55, 0.85 - th * 0.5, 0); this.t[1].rotation.set(-th * 0.6, -th * 0.55, 0); }
+  // Hält die Hand still, wird sie zu einem einzigen Mesh zusammengefasst
+  curl(c, th = c) {
+    if (Math.abs(c - this.c0) < 0.004 && Math.abs(th - this.t0) < 0.004) { if (this.still < 4 && ++this.still === 4) this.freeze(); return; }
+    this.c0 = c; this.t0 = th; this.still = 0; if (this.bm.parent) { this.g.remove(this.bm); this.g.add(this.inner); } this.bend(c, th);
+  }
+  freeze() {
+    const k = this.c0.toFixed(2) + this.t0.toFixed(2); if (!this.baked[k]) { const M = new MB(), walk = (o, m) => { for (const x of o.children) { x.updateMatrix(); const w = m.clone().multiply(x.matrix); if (x.geometry) M.add(x.geometry, w, null); walk(x, w); } }; this.inner.updateMatrix(); walk(this.inner, this.inner.matrix.clone()); this.baked[k] = M.build(); if (this.side < 0) { const p = this.baked[k].attributes; for (const a of [p.position, p.normal, p.color]) for (let i = 0; i < a.count; i += 3) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i); a.setXYZ(i, a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)); a.setXYZ(i + 1, x, y, z); } } }
+    this.bm.geometry = this.baked[k]; this.bm.frustumCulled = false; this.g.remove(this.inner); this.g.add(this.bm);
+  }
+  bend(c, th) { for (let i = 0; i < 4; i++) { const [a, b, d, s] = this.f[i], k = c + i * 0.03; a.rotation.set(-k * 1.45, s * (1 - c), 0); b.rotation.x = -k * 1.65; d.rotation.x = -k * 1.05; } this.t[0].rotation.set(-0.25 - th * 0.55, 0.85 - th * 0.5, 0); this.t[1].rotation.set(-th * 0.6, -th * 0.55, 0); }
 }
 const pose = (x, y, z, rx, ry, rz, c, th) => [x, y, z, rx, ry, rz, c, th === undefined ? c : th], H = Math.PI / 2;
 export const POSE = {
@@ -105,7 +114,7 @@ export class Cockpit {
     this.sh = Math.max(0, this.sh - dt); const k = this.sh > 0 ? Math.sin(Math.min(1, (0.62 - this.sh) / 0.62) * Math.PI) : 0, kk = clamp(k * 1.7, 0, 1), gr = Math.max(0, c.gear < 0 ? 1 : c.gear), tz = c.gear < 0 ? 0.25 : gr % 2 ? -0.22 : 0.22, tx = c.gear < 0 ? 0.3 : (Math.floor((gr - 1) / 2) - 1) * -0.18; this.lever.rotation.x += (tz - this.lever.rotation.x) * Math.min(1, dt * 18); this.lever.rotation.z += (tx - this.lever.rotation.z) * Math.min(1, dt * 18);
     if (!near) return; for (const [h, s] of [[this.R, 1], [this.L, -1]]) {
       const a = z * 0.92, v = this.v.set(s * 0.17 * Math.cos(a) - s * -0.033 * Math.cos(a), s * 0.17 * Math.sin(a) + s * 0.033 * Math.sin(a), 0.088).applyAxisAngle(XA, -0.42).add(this.wheel.position); let rx = -0.12, ry = s * 0.12, rz = -s * H + a * 0.75;
-      if (s > 0 && kk) { const lx = 0.055, ly = 0.15, lz = -0.03; v.x = lerp(v.x, lx, kk); v.y = lerp(v.y, ly, kk) + Math.sin(kk * Math.PI) * 0.03; v.z = lerp(v.z, lz + this.lever.rotation.x * 0.12, kk); rz = lerp(rz, -0.35, kk); rx = lerp(rx, 0.15, kk); h.curl(lerp(0.84, 0.62, kk), lerp(0.6, 0.4, kk)); }
+      if (s > 0 && kk) { const lx = 0.055, ly = 0.15, lz = -0.03; v.x = lerp(v.x, lx, kk); v.y = lerp(v.y, ly, kk) + Math.sin(kk * Math.PI) * 0.03; v.z = lerp(v.z, lz + this.lever.rotation.x * 0.12, kk); rz = lerp(rz, -0.35, kk); rx = lerp(rx, 0.15, kk); h.curl(lerp(0.84, 0.62, kk), lerp(0.6, 0.4, kk)); } else h.curl(0.84, 0.6);
       h.g.position.copy(v); h.g.rotation.set(rx, ry, rz);
     }
   }

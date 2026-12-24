@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { MB, mat, vcMat, canvasTex, clamp, sm, lerp } from './mesh.js';
 import { Body, contact } from './physics.js';
-import { ground, surface, GRIP, ring, SUN } from './world.js';
+import { ground, surface, GRIP, ring, view } from './world.js';
 const V = () => new T.Vector3();
 const up = V(), fw = V(), rt = V(), p = V(), n = V(), vel = V(), f = V(), t1 = V(), t2 = V(), J = V(), hub = V(), dirv = V();
 export const WR = 0.33, DROOP = -0.286, TRAVEL = 0.2;
@@ -15,11 +15,12 @@ function envTex() {
     if (k === 2) { x.fillStyle = '#7fb0d2'; } else if (k === 3) { x.fillStyle = '#5c5344'; } else { g.addColorStop(0, '#8dbbd8'); g.addColorStop(0.46, '#fbe9cb'); g.addColorStop(0.52, '#7d6d55'); g.addColorStop(1, '#4d463b'); x.fillStyle = g; } x.fillRect(0, 0, 32, 32); return c; };
   const t = new T.CubeTexture([0, 1, 2, 3, 4, 5].map(face)); t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t;
 }
-let paint, glassM, crackM, lightM, wheelG, blobM;
+let paint, paintHi, paintLo, glassHi, glassLo, glassM, crackM, lightM, wheelG, blobM;
 function mats() {
   if (paint) return; const env = envTex();
   paint = new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, shininess: 70, specular: 0x665544, envMap: env, reflectivity: 0.16, combine: T.MixOperation });
   glassM = new T.MeshPhongMaterial({ color: 0x1c2b33, transparent: true, opacity: 0.38, side: T.DoubleSide, envMap: env, reflectivity: 0.35, combine: T.MixOperation, depthWrite: false, shininess: 100 });
+  paintHi = paint; paintLo = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }); glassHi = glassM; glassLo = new T.MeshBasicMaterial({ color: 0x31434d, transparent: true, opacity: 0.4, side: T.DoubleSide, depthWrite: false });
   const crack = canvasTex(256, 128, (c, w, h) => { c.clearRect(0, 0, w, h); for (const [x, y] of [[70, 60], [190, 82]]) { for (let i = 0; i < 17; i++) { let a = i / 17 * 6.28 + Math.random() * 0.2, X = x, Y = y; c.strokeStyle = `rgba(255,255,255,${0.35 + Math.random() * 0.45})`; c.beginPath(); c.moveTo(X, Y); for (let k = 0; k < 6; k++) { a += (Math.random() - 0.5) * 0.5; X += Math.cos(a) * 16; Y += Math.sin(a) * 11; c.lineTo(X, Y); } c.stroke(); } for (let r = 7; r < 40; r += 9) { c.strokeStyle = 'rgba(255,255,255,.3)'; c.beginPath(); for (let i = 0; i < 12; i++) c.lineTo(x + Math.cos(i / 12 * 6.28) * (r + Math.random() * 5), y + Math.sin(i / 12 * 6.28) * (r * 0.8 + Math.random() * 4)); c.closePath(); c.stroke(); } } }, false);
   crackM = new T.MeshBasicMaterial({ map: crack, transparent: true, side: T.DoubleSide, depthWrite: false });
   lightM = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide });
@@ -28,6 +29,7 @@ function mats() {
   wheelG = w.build();
   blobM = new T.MeshBasicMaterial({ map: canvasTex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 6, 32, 32, 32); g.addColorStop(0, 'rgba(20,10,30,.72)'); g.addColorStop(0.6, 'rgba(20,10,30,.5)'); g.addColorStop(1, 'rgba(20,10,30,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -60 });
 }
+export function carQuality(q) { const p = q ? paintHi : paintLo, g = q ? glassHi : glassLo; if (p === paint) return; for (const c of cars) for (const r of [c.full, c.low]) r.traverse(m => { if (m.material === paint) m.material = p; else if (m.material === glassM) m.material = g; }); for (const c of cars) for (const k in c.parts) { const P = c.parts[k]; if (P.holder) P.holder.traverse(m => { if (m.material === paint) m.material = p; }); if (P.m.material === glassM) P.m.material = g; } paint = p; glassM = g; }
 export const blobMat = () => { mats(); return blobM; };
 
 const TYPES = {
@@ -111,10 +113,10 @@ export class Car {
     for (const k in S) {
       const isG = k[0] === 'g' && k[1] === '_', isL = k[1] === '_' && !isG, m = new T.Mesh(S[k], isG ? glassM : isL ? lightM : k === 'innen' ? vcMat : paint); if (isG) m.renderOrder = 6;
       this.full.add(m); this.parts[k] = { k, m, rest: k === 'innen' ? null : S[k].attributes.position.array.slice(), hp: HP[k], max: HP[k], off: false, glass: isG, light: isL };
-      if (!isG) low.push([S[k].clone(), 0, S[k].attributes.color]);
+      if (!isG && !isL && k !== 'innen') low.push([S[k].clone(), 0, S[k].attributes.color]);
     }
     const lg = join(low); let o = 0; for (const [g, , c] of low) { for (let i = 0; i < c.count; i++) lg.attributes.color.setXYZ(o + i, c.getX(i), c.getY(i), c.getZ(i)); o += c.count; }
-    this.low = new T.Group(); this.low.add(new T.Mesh(lg, paint)); const gl = join(['g_vorn', 'g_hinten', 'g_links', 'g_rechts'].map(k => [S[k], 0])); gl.deleteAttribute('color'); const gm = new T.Mesh(gl, glassM); gm.renderOrder = 6; this.low.add(gm); this.g.add(this.low); this.low.visible = false;
+    this.low = new T.Group(); this.low.add(new T.Mesh(lg, paint)); const gl = join(['g_vorn', 'g_hinten', 'g_links', 'g_rechts'].map(k => [S[k], 0])); gl.deleteAttribute('color'); const gm = new T.Mesh(gl, glassM); gm.renderOrder = 6; this.low.add(gm); this.low.add(new T.Mesh(S.innen, vcMat)); const lt = join(['l_VL', 'l_VR', 'l_HL', 'l_HR'].map(k => [S[k], S[k].attributes.color && k[2] === 'V' ? 0xfff3d2 : 0xb01217])); this.low.add(new T.Mesh(lt, lightM)); this.g.remove(this.full); this.g.add(this.low); this.isLow = true;
     this.wheels = WZ.map((z, i) => { const s = new T.Group(), m = new T.Mesh(wheelG, vcMat); s.add(m); this.g.add(s); return { x: WX[i], z, front: i < 2, g: s, m, w: 0, spin: 0, c: 0.096, cv: 0, N: 3000, hp: 1, bend: 0, flat: false, off: false, ground: true, slip: 0, side: 0, lat: 0 }; });
     const bl = new T.PlaneGeometry(2.5, 5, 4, 8); bl.rotateX(-Math.PI / 2); this.blob = new T.Mesh(bl, blobM); this.blob.renderOrder = 5; this.blob.frustumCulled = false; scene.add(this.blob); this.blobRest = bl.attributes.position.array.slice();
     this.inp = { gas: 0, brake: 0, steer: 0, hand: 0 }; this.driver = null; this.dents = []; cars.push(this); phys.add(b); this.reset();
@@ -249,7 +251,7 @@ export class Car {
 
   frame(dt, cam) {
     const b = this.body, g = this.g; const awake = !b.sleep; if (awake || !this.synced) { g.position.copy(b.pos); g.quaternion.copy(b.q); } const d2 = g.position.distanceToSquared(cam); g.visible = d2 < 60000; this.blob.visible = d2 < 14000;
-    this.applyDents(); const lo = this.pristine && d2 > 900; this.low.visible = lo; this.full.visible = !lo; if (d2 > 60000) return;
+    this.applyDents(); const lo = this.pristine; if (lo !== this.isLow) { this.isLow = lo; this.g.remove(lo ? this.full : this.low); this.g.add(lo ? this.low : this.full); } const vis = d2 < (view.fog - 60) ** 2; if (vis !== !!this.g.parent) { if (vis) this.scene.add(this.g); else this.scene.remove(this.g); } if (!vis) { this.blob.visible = false; return; }
     if (awake || !this.synced) {
       this.wheels.forEach(w => { const y = DROOP + Math.min(w.c, 0.24); w.g.position.set(w.x, y - (w.flat ? 0.03 : 0), w.z); w.g.rotation.set(0, (w.front ? this.steer : 0) + w.bend, w.bend * 2.5, 'YXZ'); w.m.rotation.x = -w.spin; w.m.scale.y = 1; });
       // Kontaktschatten folgt dem Boden
@@ -264,6 +266,8 @@ export class Car {
   think(dt, others) {
     // Verkehr: Ringstraße, rechts fahren, bremsen wenn etwas im Weg ist
     const A = this.ai, b = this.body, N = ring.length; if (!A || this.driver === 'spieler') return; if (this.engine <= 0 || this.dmg > 70 || A.stop) { this.inp.gas = 0; this.inp.brake = 1; this.inp.steer = 0; if (b.v.lengthSq() < 0.2) this.driver = null; return; }
+    // Weit weg: ohne Physik auf der Straße weiterschieben
+    const cam = A.cam; if (cam) { const D = (b.pos.x - cam.x) ** 2 + (b.pos.z - cam.z) ** 2; if (A.fern ? D > 19000 : D > 25000 && this.pristine) { A.fern = true; b.sleep = true; A.f = (A.f === undefined ? A.i : A.f) + dt * 13 / 4 * A.dir; const i0 = ((Math.floor(A.f) % N) + N) % N, u = A.f - Math.floor(A.f), a = ring[i0], z = ring[(i0 + 1) % N], x = a.x + (z.x - a.x) * u, y = a.z + (z.z - a.z) * u, L = Math.hypot(z.x - a.x, z.z - a.z), dx = (z.x - a.x) / L * A.dir, dz = (z.z - a.z) / L * A.dir; b.pos.set(x - dz * 2.1, 0, y + dx * 2.1); b.pos.y = ground.height(b.pos.x, b.pos.z) + 0.53; b.q.setFromAxisAngle(up.set(0, 1, 0), Math.atan2(-dx, -dz)); A.i = i0; this.synced = false; return; } if (A.fern) { A.fern = false; A.f = undefined; b.wake(); b.v.set(0, 0, -13).applyQuaternion(b.q); b.w.set(0, 0, 0); this.gear = this.want = 2; for (const w of this.wheels) { w.w = 13 / WR; w.c = 0.096; } } }
     let bd = 1e9; for (let k = -3; k < 9; k++) { const i = (A.i + k * A.dir + N * 2) % N, q = ring[i], d = (q.x - b.pos.x) ** 2 + (q.z - b.pos.z) ** 2; if (d < bd) { bd = d; A.n = i; } } A.i = A.n;
     const v = this.speed(), la = 3 + Math.floor(Math.max(0, v) / 7), q = ring[(A.i + la * A.dir + N) % N], q2 = ring[(A.i + (la + 1) * A.dir + N) % N], l = Math.hypot(q2.x - q.x, q2.z - q.z), rx = -(q2.z - q.z) / l, rz = (q2.x - q.x) / l;
     b.toLocal(t1.set(q.x + rx * 2.1, b.pos.y, q.z + rz * 2.1), t2); const ang = Math.atan2(-t2.x, -t2.z); this.inp.steer = clamp(ang * 2.4, -1, 1);

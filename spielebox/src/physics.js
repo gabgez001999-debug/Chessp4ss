@@ -173,7 +173,8 @@ export class World {
       const e = A.v.lengthSq() + A.w.lengthSq();
       if (e < 0.03) { A.still += dt; if (A.still > 0.7 && !(A.car && A.car.driver)) { A.sleep = true; A.v.set(0, 0, 0); A.w.set(0, 0, 0); } } else A.still = 0;
     }
-    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (!(L[i].sleep && L[j].sleep) && !(L[i].debris && L[j].debris)) this.vsBody(L[i], L[j]);
+    const W = this.wach || (this.wach = []); W.length = 0; for (let i = 0; i < L.length; i++) { L[i].ix = i; if (!L[i].sleep) W.push(L[i]); }
+    for (const A of W) for (let j = 0; j < L.length; j++) { const B = L[j]; if (B === A || (!B.sleep && j < A.ix) || (A.debris && B.debris)) continue; const dx = A.pos.x - B.pos.x, R = A.rad + B.rad; if (dx < R && dx > -R) this.vsBody(A, B); }
   }
 }
 // Strahl gegen Quader-Körper; liefert Entfernung oder Infinity
