@@ -33,6 +33,12 @@ Nur testen, ob die Hardware passt, ohne einen Stick anzufassen:
 ## Gut zu wissen
 
 - Treiber lädt OpenCore bei jedem Boot, auch schon im Installer.
+- Realtek-WLAN (RTL8852BE und Verwandte, z.B. HP 255 G10): `AirPort_RTW89` und der alte WLAN-Stack kommen
+  automatisch in die EFI, ein Root-Patch ist nicht nötig. Der Treiber ist eine Vorabversion. Für die
+  Installation selbst besser ein LAN-Kabel nehmen.
+- Eigene Kexts in den Ordner `extra-kexts` neben dem Script legen, dann baut es sie mit ein. Beispiel:
+  `RealtekBluetoothFirmware.kext` für Realtek-Bluetooth. Kexts laufen mit vollen Kernel-Rechten, also nur
+  aus Quellen, denen du vertraust.
 - iCloud, iMessage und FaceTime brauchen eine eigene Seriennummer. Sie wird pro Stick erzeugt. Den Stick
   deshalb nicht für mehrere Geräte benutzen und nicht weitergeben. Apple kann die Anmeldung trotzdem ablehnen.
 - Bei `itlwm` steht dein WLAN-Passwort im Klartext auf dem Stick und nach dem Bootpatch auf der EFI-Partition.

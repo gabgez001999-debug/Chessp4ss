@@ -101,6 +101,10 @@ pruefungen() {
         echo "WLAN laeuft hier ueber itlwm: HeliPort installieren"
         echo "  https://github.com/OpenIntelWireless/HeliPort/releases"
     fi
+    if grep -q '"wlan_rtw89": true' "$INFO" 2>/dev/null; then
+        echo "WLAN laeuft ueber AirPort_RTW89. Es taucht erst ca. 30 Sekunden nach dem Start auf."
+        echo "  Macht WPA3 Probleme: boot-arg -rtw89nowpa3 ergaenzen."
+    fi
     if grep -q '"oclp_noetig": true' "$INFO" 2>/dev/null; then
         echo "WICHTIG: Fuer Grafik/WLAN noch Root-Patches mit OpenCore Legacy Patcher einspielen."
         echo "  https://github.com/dortania/OpenCore-Legacy-Patcher/releases"

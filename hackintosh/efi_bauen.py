@@ -10,6 +10,7 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -123,6 +124,80 @@ def waehle_version(ocs, util, darwin, nativ, oclp):
     raise Abbruch("{} laeuft auf dieser Hardware nicht. Moeglich: {}".format(name(ziel), "; ".join(bereiche)))
 
 
+def oclp_nur_fuer_rtw89(hw, rtw89_ids):
+    """Realtek-rtw89-WLAN laeuft allein ueber OpenCore-Kexts, ganz ohne Root-Patch."""
+    noetig = [g for typ in ("GPU", "Network", "Sound", "Bluetooth")
+              for g in hw.get(typ, {}).values() if g.get("OCLP Compatibility")]
+    return bool(noetig) and all(g.get("Device ID") in rtw89_ids for g in noetig)
+
+
+def lade_config(ordner):
+    pfad = os.path.join(ordner, "EFI", "OC", "config.plist")
+    with open(pfad, "rb") as f:
+        return pfad, plistlib.load(f)
+
+
+def richte_rtw89_ein(ordner):
+    """Entfernt das Broadcom-Plugin und prueft den WLAN-Stapel laut README des Treibers."""
+    pfad, cfg = lade_config(ordner)
+    kexts = os.path.join(ordner, "EFI", "OC", "Kexts")
+    brcm = "IO80211FamilyLegacy.kext/Contents/PlugIns/AirPortBrcmNIC.kext"
+    cfg["Kernel"]["Add"] = [k for k in cfg["Kernel"]["Add"] if k["BundlePath"] != brcm]
+    # OpCore Simplify laedt den Treiber vor dem WLAN-Stack, die README verlangt danach.
+    treiber = [k for k in cfg["Kernel"]["Add"] if k["BundlePath"].startswith("AirPort_RTW89.kext")]
+    treiber.sort(key=lambda k: len(k["BundlePath"]))
+    rest = [k for k in cfg["Kernel"]["Add"] if k not in treiber]
+    stelle = [k["BundlePath"] for k in rest].index("IO80211FamilyLegacy.kext") + 1 if any(
+        k["BundlePath"] == "IO80211FamilyLegacy.kext" for k in rest) else len(rest)
+    cfg["Kernel"]["Add"] = rest[:stelle] + treiber + rest[stelle:]
+    shutil.rmtree(os.path.join(kexts, *brcm.split("/")), ignore_errors=True)
+    with open(pfad, "wb") as f:
+        plistlib.dump(cfg, f)
+
+    folge = [k["BundlePath"] for k in cfg["Kernel"]["Add"] if k["Enabled"]]
+    soll = ["Lilu.kext", "IOSkywalkFamily.kext", "IO80211FamilyLegacy.kext", "AirPort_RTW89.kext",
+            "AirPort_RTW89.kext/Contents/PlugIns/AirPortRTW89Front.kext"]
+    fehlt = [k for k in soll + ["AMFIPass.kext"] if k not in folge]
+    if fehlt:
+        raise Abbruch("WLAN-Treiber unvollstaendig, es fehlt: " + ", ".join(fehlt))
+    if [folge.index(k) for k in soll] != sorted(folge.index(k) for k in soll):
+        raise Abbruch("WLAN-Kexts stehen in falscher Reihenfolge.")
+    if not any(b["Enabled"] and b["Identifier"] == "com.apple.iokit.IOSkywalkFamily" and b["Strategy"] == "Exclude"
+               for b in cfg["Kernel"]["Block"]):
+        raise Abbruch("Die Sperre fuer Apples IOSkywalkFamily fehlt.")
+    if cfg["Misc"]["Security"]["SecureBootModel"] != "Disabled":
+        raise Abbruch("SecureBootModel muss fuer dieses WLAN auf Disabled stehen.")
+
+
+def extra_kexts(ordner, quelle, darwin):
+    """Nimmt Kexts auf, die der Benutzer selbst in extra-kexts gelegt hat."""
+    if not os.path.isdir(quelle):
+        return []
+    pfad, cfg = lade_config(ordner)
+    vorhanden = {k["BundlePath"] for k in cfg["Kernel"]["Add"]}
+    neu = []
+    for name in sorted(os.listdir(quelle)):
+        plist = os.path.join(quelle, name, "Contents", "Info.plist")
+        if not name.endswith(".kext") or not os.path.isfile(plist) or name in vorhanden:
+            continue
+        with open(plist, "rb") as f:
+            exe = plistlib.load(f).get("CFBundleExecutable", "")
+        exe = "Contents/MacOS/" + exe if exe else ""
+        if exe and not os.path.isfile(os.path.join(quelle, name, exe)):
+            exe = ""
+        shutil.copytree(os.path.join(quelle, name), os.path.join(ordner, "EFI", "OC", "Kexts", name))
+        cfg["Kernel"]["Add"].append({
+            "Arch": "x86_64", "BundlePath": name, "Comment": "extra-kexts", "Enabled": True,
+            "ExecutablePath": exe, "MaxKernel": "{}.99.99".format(darwin), "MinKernel": "{}.0.0".format(darwin),
+            "PlistPath": "Contents/Info.plist"})
+        neu.append(name)
+    if neu:
+        with open(pfad, "wb") as f:
+            plistlib.dump(cfg, f)
+        print("Eigene Kexts aufgenommen: " + ", ".join(neu))
+    return neu
+
+
 def pruefe_efi(ordner):
     """Alles, was die config.plist laden will, muss auch wirklich da sein."""
     oc = os.path.join(ordner, "EFI", "OC")
@@ -149,7 +224,7 @@ def pruefe_efi(ordner):
 
 
 def baue(ocs, args):
-    from Scripts.datasets import codec_layouts
+    from Scripts.datasets import codec_layouts, kext_data, pci_data
     o = ocs.OCPE()
     if args.bericht:
         ok, fehler, _, bericht = o.v.validate_report(args.bericht)
@@ -181,7 +256,12 @@ def baue(ocs, args):
     o.ac.select_acpi_patches(hw, deaktiviert)
     oclp = o.k.select_required_kexts(hw, version, oclp, o.ac.patches)
     o.s.smbios_specific_options(hw, modell, version, o.ac.patches, o.k)
-    if oclp and not o.show_oclp_warning(version):
+    rtw89 = o.k.kexts[kext_data.kext_index_by_name["AirPort_RTW89"]].checked
+    root_patch = bool(oclp) and not (rtw89 and oclp_nur_fuer_rtw89(hw, pci_data.rtw89WiFiIDs))
+    eigene = os.path.join(os.path.dirname(os.path.abspath(__file__)), "extra-kexts")
+    if os.path.isdir(os.path.join(eigene, "RealtekBluetoothFirmware.kext")):
+        o.k.check_kext(kext_data.kext_index_by_name["BlueToolFixup"], version, False)
+    if root_patch and not o.show_oclp_warning(version):
         raise Abbruch("Ohne OpenCore Legacy Patcher geht {} hier nicht.".format(
             ocs.os_data.get_macos_name_by_darwin(version)))
 
@@ -197,6 +277,9 @@ def baue(ocs, args):
 
     o.o.gather_bootloader_kexts(o.k.kexts, version)
     o.build_opencore_efi(hw, deaktiviert, modell, version, oclp)
+    if rtw89:
+        richte_rtw89_ein(o.result_dir)
+    extra_kexts(o.result_dir, eigene, args.darwin)
     cfg, kexte = pruefe_efi(o.result_dir)
 
     if hw["Motherboard"]["Platform"] == "Laptop" and not any(k.startswith("Voodoo") for k in kexte):
@@ -206,7 +289,8 @@ def baue(ocs, args):
         "geraet": hw["Motherboard"]["Name"],
         "macos": ocs.os_data.get_macos_name_by_darwin(version),
         "smbios": modell,
-        "oclp_noetig": bool(oclp),
+        "oclp_noetig": root_patch,
+        "wlan_rtw89": rtw89,
         "deaktiviert": sorted(deaktiviert),
         "bios": o.check_bios_requirements(bericht, hw),
         "kexts": kexte,
@@ -215,6 +299,9 @@ def baue(ocs, args):
     with open(os.path.join(o.result_dir, "hackintosh-info.json"), "w", encoding="utf-8") as f:
         json.dump(info, f, indent=2, ensure_ascii=False)
     print("\nEFI fertig fuer {geraet}: {macos}, {smbios}".format(**info))
+    if rtw89:
+        print("WLAN: Realtek-Treiber samt altem WLAN-Stack ist drin, kein Root-Patch noetig.")
+        print("      Ob er schon im Installer laeuft, ist unklar: LAN-Kabel oder USB-Tethering bereithalten.")
     if deaktiviert:
         print("Unter macOS NICHT nutzbar:\n  - " + "\n  - ".join(info["deaktiviert"]))
     return info
