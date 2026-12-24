@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Spielebox</title>
+<meta name="claude:search" content="Eine Spieleseite für den Fernseher, bedient mit den Zifferntasten der Fernbedienung. Man fährt in 3D aus der Ich-Perspektive Auto mit Stoßdämpfern, Gangschaltung und Crash-Schäden, steigt aus, schießt, hämmert und isst Vorräte aus Fallschirmkisten. Dazu eine Geschichte in fünf Kapiteln mit filmischen Zwischenszenen und deutschen Dialogen. Gestaltet wie deutsche Verkehrsschilder im Abendlicht. Auch: Fahrsimulator, Crash-Spiel, TV-Browsergame.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-ui="lade">
+<canvas id="bildschirm"></canvas>
+
+<section id="tor">
+  <div class="ort">
+    <h1 id="torTitel">Spielebox</h1>
+    <p id="torText">Die Stadt wird gebaut.</p>
+    <button id="torKnopf" data-a="voll" class="an" disabled>Lädt</button>
+  </div>
+  <p class="hin">Drücke <kbd>OK</kbd> auf der Fernbedienung</p>
+</section>
+
+<section id="menu" class="liste" hidden>
+  <h1>Spielebox</h1>
+  <nav>
+    <button data-a="story"><b>1</b><span><strong>Missionen</strong><small id="bestStory">Fünf Kapitel mit Zwischenszenen</small></span></button>
+    <button data-a="frei"><b>2</b><span><strong>Freie Fahrt</strong><small>Fahren, aussteigen, überleben</small></span></button>
+    <button data-a="zeit"><b>3</b><span><strong>Zeitrennen</strong><small id="bestZeit">Noch keine Bestzeit</small></span></button>
+    <button data-a="crash"><b>4</b><span><strong>Crash-Test</strong><small id="bestCrash">Noch kein Rekord</small></span></button>
+  </nav>
+  <p class="hin">Ziffer drücken oder mit den Pfeilen wählen und <kbd>OK</kbd></p>
+</section>
+
+<section id="kapitel" class="liste" hidden>
+  <h1>Missionen</h1>
+  <nav>
+    <button data-a="k1" id="k1"><b>1</b><span><strong></strong><small></small></span></button>
+    <button data-a="k2" id="k2"><b>2</b><span><strong></strong><small></small></span></button>
+    <button data-a="k3" id="k3"><b>3</b><span><strong></strong><small></small></span></button>
+    <button data-a="k4" id="k4"><b>4</b><span><strong></strong><small></small></span></button>
+    <button data-a="k5" id="k5"><b>5</b><span><strong></strong><small></small></span></button>
+  </nav>
+  <p class="hin"><kbd>Zurück</kbd> zum Menü</p>
+</section>
+
+<section id="hud" hidden>
+  <div id="rahmen"></div>
+  <div id="modus" hidden></div>
+  <div id="mess" hidden><span id="messT"></span><i><b id="messB"></b></i></div>
+  <div id="zahl"></div>
+  <div id="meldung" role="status"></div>
+  <div id="kreuz"></div>
+  <div id="weg" hidden><i></i><span id="wegT"></span></div>
+  <div id="werte">
+    <label><span>Leben</span><i><b id="hp"></b></i></label>
+    <div id="ueber"><label><span>Hunger</span><i><b id="hu"></b></i></label><label><span>Durst</span><i><b id="du"></b></i></label></div>
+  </div>
+  <div id="cockpit">
+    <canvas id="bild" width="150" height="190"></canvas>
+    <div class="tacho"><div><span id="gang">1</span><span id="kmh">0</span><em>km/h</em></div><i><b id="rpm"></b></i></div>
+  </div>
+  <div id="muni" hidden><span id="muniZ">12</span><em>Schuss</em></div>
+  <div id="aktion" hidden></div>
+  <div id="tasten"></div>
+</section>
+
+<div id="film" hidden><i></i><i></i><p><kbd>OK</kbd> Weiter <kbd>0</kbd> Überspringen</p></div>
+<div id="karte" hidden><b id="karteA"></b><strong id="karteB"></strong></div>
+<div id="unter" hidden><b id="unterN"></b><span id="unterT"></span></div>
+<div id="schwarz" hidden></div>
+
+<section id="pause" class="tafel" hidden>
+  <h2>Pause</h2>
+  <button data-a="weiter">Weiterspielen</button>
+  <button data-a="auf">Auto aufrichten</button>
+  <button data-a="neu">Neu starten</button>
+  <button data-a="grafik" id="grafik">Grafik: Automatisch</button>
+  <button data-a="menu">Andere Spiele</button>
+  <small id="fps"></small>
+</section>
+
+<section id="ende" class="tafel" hidden>
+  <h2 id="endeTitel">Ziel</h2>
+  <p id="endeText"></p>
+  <p id="endeRekord" class="rek" hidden>Neuer Rekord</p>
+  <button data-a="naechst" id="endeNaechst" hidden>Nächstes Kapitel</button>
+  <button data-a="neu" id="endeNeu">Nochmal</button>
+  <button data-a="menu">Andere Spiele</button>
+</section>
+
+<div id="fern" hidden>
+  <div class="kreuz"><s data-k="up">↑</s><s data-k="left">←</s><s data-k="ok">OK</s><s data-k="right">→</s><s data-k="down">↓</s></div>
+  <s class="zur" data-k="back">Zurück</s>
+  <div class="ziff"><s data-k="1">1</s><s data-k="2">2</s><s data-k="3">3</s><s data-k="4">4</s><s data-k="5">5</s><s data-k="6">6</s><s data-k="7">7</s><s data-k="8">8</s><s data-k="9">9</s><s data-k="0">0</s></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

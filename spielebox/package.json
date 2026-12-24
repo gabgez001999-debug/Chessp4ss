@@ -1,0 +1,11 @@
+{
+  "name": "spielebox",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome61,safari12,firefox60 --outfile=app.js",
+    "start": "esbuild src/main.js --bundle --format=iife --target=chrome61 --outfile=app.js --servedir=. --serve=8080"
+  },
+  "dependencies": { "three": "0.162.0" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}
