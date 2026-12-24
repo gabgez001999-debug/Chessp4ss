@@ -146,7 +146,7 @@ export class Car {
   }
   damage(lp, ln, v) {
     this.dents.push({ p: lp.clone(), n: ln.clone(), v }); if (this.dents.length > 6) { this.dents.sort((a, b) => b.v - a.v); this.dents.length = 6; }
-    const e = Math.max(0, v - 1.1); this.dmg = Math.min(100, this.dmg + e * (0.9 + e * 0.05)); this.score += e;
+    v *= this.armor || 1; const e = Math.max(0, v - 1.1); this.dmg = Math.min(100, this.dmg + e * (0.9 + e * 0.05)); this.score += e;
     if (lp.z < -1.1) { this.engine = Math.max(0, this.engine - Math.max(0, v - 4) * (1.4 + v * 0.07)); if (this.engine === 0) hooks.dead(this); }
     this.wheels.forEach((w, i) => { const d = Math.hypot(w.x - lp.x, w.z - lp.z); if (d < 0.85 && lp.y < 0.25) { w.hp -= e * 0.035; w.bend = clamp(w.bend + (Math.random() - 0.5) * e * 0.012, -0.12, 0.12); if (e > 8 && Math.random() < 0.3) this.flat(i); if (w.hp <= 0 && !w.off) { w.off = true; w.g.visible = false; this.lostWheel(w); } } });
     for (const k in this.parts) {
@@ -266,8 +266,8 @@ export class Car {
     const A = this.ai, b = this.body, N = ring.length; if (!A || this.driver === 'spieler') return; if (this.engine <= 0 || this.dmg > 70 || A.stop) { this.inp.gas = 0; this.inp.brake = 1; this.inp.steer = 0; if (b.v.lengthSq() < 0.2) this.driver = null; return; }
     let bd = 1e9; for (let k = -3; k < 9; k++) { const i = (A.i + k * A.dir + N * 2) % N, q = ring[i], d = (q.x - b.pos.x) ** 2 + (q.z - b.pos.z) ** 2; if (d < bd) { bd = d; A.n = i; } } A.i = A.n;
     const v = this.speed(), la = 3 + Math.floor(Math.max(0, v) / 7), q = ring[(A.i + la * A.dir + N) % N], q2 = ring[(A.i + (la + 1) * A.dir + N) % N], l = Math.hypot(q2.x - q.x, q2.z - q.z), rx = -(q2.z - q.z) / l, rz = (q2.x - q.x) / l;
-    b.toLocal(t1.set(q.x + rx * 2.1, b.pos.y, q.z + rz * 2.1), t2); const ang = Math.atan2(-t2.x, -t2.z); this.inp.steer = clamp(ang * 2.4, -1, 1);
-    let lim = 13.5 - Math.min(5, Math.abs(ang) * 12); for (const o of others) { if (o === b) continue; b.toLocal(o.pos, t2); if (t2.z < 0 && t2.z > -(6 + v * 1.4) && Math.abs(t2.x) < 1.9) lim = Math.min(lim, Math.max(0, (-t2.z - 6.5) * 0.7)); }
-    this.inp.gas = v < lim - 0.5 ? 0.55 : 0; this.inp.brake = v > lim + 1 ? clamp((v - lim) * 0.25, 0, 1) : 0; if (Math.abs(v) < 0.4 && lim > 3) { if ((this.stuck += dt) > 7) A.stop = true; } else this.stuck = 0;
+    b.toLocal(t1.set(q.x + rx * (A.v ? 0.6 : 2.1), b.pos.y, q.z + rz * (A.v ? 0.6 : 2.1)), t2); const ang = Math.atan2(-t2.x, -t2.z); this.inp.steer = clamp(ang * 2.4, -1, 1);
+    let lim = (A.v || 13.5) - Math.min(5, Math.abs(ang) * 12); if (!A.v) for (const o of others) { if (o === b) continue; b.toLocal(o.pos, t2); if (t2.z < 0 && t2.z > -(6 + v * 1.4) && Math.abs(t2.x) < 1.9) lim = Math.min(lim, Math.max(0, (-t2.z - 6.5) * 0.7)); }
+    this.inp.gas = v < lim - 0.5 ? (A.v ? 1 : 0.55) : 0; this.inp.brake = v > lim + 1 ? clamp((v - lim) * 0.25, 0, 1) : 0; if (Math.abs(v) < 0.4 && lim > 3) { if ((this.stuck += dt) > 7) A.stop = true; } else this.stuck = 0;
   }
 }

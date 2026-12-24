@@ -40,6 +40,7 @@ export const ITEMS = {
   brezel: { name: 'Brezel', art: 'essen', hunger: 26, m: () => { const m = new MB(), c = 0x8d4a1c; m.add(new T.TorusGeometry(0.036, 0.0095, 7, 16, 4.6), mat(0, 0.008, 0, 0, 0, -0.73), c).cyl(-0.012, -0.018, 0.004, 0.007, 0.009, 0.066, c, 7, 0, 0, 0.75).cyl(0.012, -0.018, -0.004, 0.007, 0.009, 0.066, c, 7, 0, 0, -0.75); for (let i = 0; i < 9; i++) { const a = -0.6 + i * 0.52; m.box(Math.cos(a) * 0.036, 0.008 + Math.sin(a) * 0.036, 0.009, 0.004, 0.004, 0.003, 0xffffff); } return M(m); } },
   wasser: { name: 'Wasser', art: 'trinken', durst: 45, m: () => M(new MB().cyl(0, -0.005, 0, 0.029, 0.029, 0.14, 0x7fc3dc, 12).cyl(0, 0.08, 0, 0.012, 0.028, 0.032, 0x7fc3dc, 12).cyl(0, 0.102, 0, 0.0135, 0.0135, 0.014, 0x1f5fae, 10).cyl(0, 0, 0, 0.0297, 0.0297, 0.05, 0xf2f6f8, 12).cyl(0, 0, 0, 0.0301, 0.0301, 0.014, 0x1f5fae, 12)) },
   cola: { name: 'Cola', art: 'trinken', durst: 32, hunger: 5, m: () => M(new MB().cyl(0, 0, 0, 0.032, 0.032, 0.1, 0xb8141b, 14).cyl(0, 0.055, 0, 0.026, 0.032, 0.012, 0xc8ccd0, 14).cyl(0, -0.055, 0, 0.032, 0.026, 0.01, 0xc8ccd0, 14).box(0, 0.063, 0.006, 0.012, 0.002, 0.02, 0x9aa0a5).cyl(0, 0.004, 0, 0.0325, 0.0325, 0.018, 0xffffff, 14)) },
+  paket: { name: 'Paket', art: 'paket', m: () => M(new MB().box(0, 0, 0, 0.16, 0.075, 0.12, 0xb98652).box(0, 0.001, 0, 0.164, 0.079, 0.02, 0xc1121c).box(0, 0.001, 0, 0.02, 0.079, 0.124, 0xc1121c)) },
   munition: { name: 'Magazin', art: 'munition', m: makeMag },
 };
 // ---------- Ansicht zu Fuß ----------
