@@ -1,0 +1,39 @@
+# Spielebox
+
+Spieleseite für den Fernseher, gesteuert mit den Zifferntasten der Fernbedienung.
+Statisch: `index.html` auf einem beliebigen Webserver öffnen (nicht per Doppelklick, sonst lädt der Browser keine Sounds).
+
+| Taste | Im Auto | Zu Fuß |
+|---|---|---|
+| 2 / 8 | Gas / Rückwärts | Hoch / runter schauen |
+| 4 / 6 | Links / Rechts | Seitlich gehen |
+| 5 | Bremse | Springen |
+| 3 | Handbremse | Hand, Pistole, Hammer |
+| 1 | – | Gegenstand fallen lassen |
+| 7 / 9 | Hupe / Kamera | – |
+| 0 | Aussteigen | Einsteigen |
+| Pfeile | Umschauen | Gehen und drehen |
+| OK | Auto umdrehen | Auspacken, nehmen, benutzen, schießen, schlagen |
+| Zurück | Pause | Pause |
+
+## Bauen
+
+    npm install
+    npm run build     # src/ -> app.js
+    npm start         # http://localhost:8080
+
+## Aufbau
+
+- `src/physics.js` Starrkörper, Kontakte, Hindernisraster
+- `src/car.js` Federung, Reifen, Getriebe, Verformung, Verkehr
+- `src/world.js` Gelände, Straßen, Stadt, Rampen, Teststrecke
+- `src/hands.js` Hände, Werkzeuge, Animationen, Cockpit
+- `src/drops.js` Fallschirmkisten, `src/main.js` Ablauf, Regeln, Anzeige
+
+## Quellen
+
+- Motor, Schaltung, Reifen, Crash: [TORCS](https://torcs.sourceforge.net), GPL-2+
+- Waffe, Schritte, Metall, Explosion: [OpenArena](https://openarena.ws), GPL-2+
+- [three.js](https://threejs.org), MIT · Schrift Barlow Condensed, SIL OFL 1.1
+
+Die Sounds wurden gekürzt und umgewandelt. Durch sie gilt für die Weitergabe dieses Ordners die GPL (Version 2 oder neuer).

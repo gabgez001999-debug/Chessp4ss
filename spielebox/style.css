@@ -1,0 +1,87 @@
+@font-face{font-family:"Barlow Condensed";font-weight:500;src:url(fonts/barlow-condensed-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+:root{--gelb:#fc0;--blau:#0d56a6;--ink:#141210;--weiss:#fdfbf6;--rot:#c1121c;--rand:clamp(16px,4.2vmin,60px);color-scheme:light}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#f0cfa4}
+body{font:500 clamp(17px,2.7vmin,34px)/1.25 "Barlow Condensed","Arial Narrow",sans-serif;color:var(--ink);user-select:none;-webkit-user-select:none;touch-action:none}
+canvas#bildschirm{position:fixed;top:0;left:0;width:100%;height:100%;display:block}
+section{position:fixed;top:0;right:0;bottom:0;left:0;padding:var(--rand)}
+h1,h2{font-weight:700;line-height:1}
+button{font:inherit;color:inherit;border:0;cursor:pointer;text-align:left}
+kbd{display:inline-block;font:700 1em/1 "Barlow Condensed",sans-serif;min-width:1.7em;padding:.32em .45em;text-align:center;background:var(--weiss);color:var(--ink);border-radius:.3em;box-shadow:0 .12em 0 rgba(0,0,0,.45)}
+.hin{color:var(--weiss);text-shadow:0 1px 6px rgba(40,20,0,.7)}
+
+/* Ortsschild */
+#tor{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vmin}
+.ort{background:var(--gelb);border-radius:3.2vmin;padding:5vmin 8vmin;text-align:center;box-shadow:inset 0 0 0 .9vmin var(--gelb),inset 0 0 0 1.5vmin var(--ink),0 2vmin 5vmin rgba(60,30,0,.35);max-width:100%}
+.ort h1{font-size:clamp(48px,15vmin,190px)}
+.ort p{font-size:1.35em;margin:.5em 0 1em}
+.ort button{background:var(--ink);color:var(--gelb);font-weight:700;font-size:1.5em;padding:.5em 1.3em;border-radius:.35em;text-align:center}
+.ort button:disabled{opacity:.55}
+
+/* Autobahnschild */
+#menu{display:flex;flex-direction:column;justify-content:center;gap:3vmin;align-items:flex-start}
+#menu h1{font-size:clamp(44px,11vmin,140px);color:var(--weiss);text-shadow:0 .03em .25em rgba(60,30,0,.55)}
+#menu nav{display:grid;gap:1.8vmin;width:min(100%,82vmin)}
+#menu button{display:flex;align-items:center;gap:.8em;padding:.75em 1em;background:var(--blau);color:var(--weiss);border-radius:.6em;box-shadow:inset 0 0 0 .16em var(--blau),inset 0 0 0 .28em var(--weiss),0 .3em .9em rgba(40,20,0,.3);transition:transform .15s}
+#menu button b{font-size:2.3em;line-height:1;width:1.1em;height:1.3em;display:grid;place-items:center;border-radius:.16em;background:var(--weiss);color:var(--blau)}
+#menu strong{display:block;font-size:1.75em;line-height:1.05}
+#menu small{font-size:1em}
+#menu button.an{background:var(--gelb);color:var(--ink);box-shadow:inset 0 0 0 .16em var(--gelb),inset 0 0 0 .28em var(--ink),0 .5em 1.4em rgba(40,20,0,.4);transform:translateX(2.4vmin)}
+#menu button.an b{background:var(--ink);color:var(--gelb)}
+
+.tafel{display:flex;flex-direction:column;justify-content:center;gap:1.6vmin;align-items:flex-start;background:rgba(13,60,118,.88);color:var(--weiss);padding-left:max(var(--rand),12vw)}
+.tafel h2{font-size:clamp(44px,12vmin,150px);margin-bottom:.15em}
+.tafel p{font-size:1.6em;margin-bottom:.4em}
+.tafel .rek{background:var(--gelb);color:var(--ink);font-weight:700;padding:.15em .6em;border-radius:.25em}
+.tafel button{font-weight:700;font-size:1.5em;padding:.45em .9em;min-width:12em;border-radius:.3em;background:transparent;box-shadow:inset 0 0 0 .1em var(--weiss)}
+.tafel button.an{background:var(--gelb);color:var(--ink);box-shadow:none}
+
+/* Anzeigen im Spiel */
+#hud{color:var(--weiss);pointer-events:none}
+#hud>*{position:absolute}
+#rahmen{top:0;right:0;bottom:0;left:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#a30d12 130%)}
+#rahmen.tot{background:#120b08}
+#werte{left:var(--rand);bottom:var(--rand);display:grid;gap:.45em;background:rgba(20,18,16,.72);border-radius:.5em;padding:.7em .8em}
+#ueber{display:grid;gap:.45em}
+#werte label{display:grid;grid-template-columns:3.6em clamp(90px,19vmin,240px);align-items:center;line-height:1}
+#werte i,.tacho i{display:block;height:.62em;background:rgba(253,251,246,.22);border-radius:.15em;overflow:hidden}
+#werte b,.tacho b{display:block;height:100%;background:var(--weiss);transform-origin:0 0}
+#hu{background:#ff9d2e!important}#du{background:#59b8e6!important}
+#werte i.knapp b{background:#ff5a3c!important}
+#cockpit{right:var(--rand);bottom:var(--rand);display:flex;align-items:flex-end;gap:1em;background:rgba(20,18,16,.72);border-radius:.5em;padding:.7em .9em}
+#bild{height:clamp(84px,16vmin,190px);width:auto;display:block}
+.tacho>div{display:flex;align-items:baseline;gap:.35em;margin-bottom:.35em}
+.tacho em,#muni em{font-style:normal}
+#kmh{font-weight:700;font-size:3.4em;line-height:.85;min-width:1.5em;text-align:right;font-variant-numeric:tabular-nums}
+#gang{font-weight:700;font-size:1.9em;line-height:1;width:1.35em;text-align:center;padding:.12em 0;border-radius:.18em;background:var(--weiss);color:var(--ink);align-self:center}
+#gang.neu{animation:gang .45s}@keyframes gang{0%{background:var(--gelb);transform:translateY(-.35em)}100%{transform:none}}
+.tacho i.rot b{background:#ff5a3c}
+#muni{right:var(--rand);bottom:var(--rand);background:rgba(20,18,16,.72);border-radius:.5em;padding:.4em .8em}
+#muniZ{font-weight:700;font-size:2.8em;line-height:1;margin-right:.15em}
+#modus{top:var(--rand);left:50%;transform:translateX(-50%);background:var(--gelb);color:var(--ink);font-weight:700;font-size:1.5em;padding:.25em .8em;border-radius:.3em;white-space:pre;font-variant-numeric:tabular-nums}
+#zahl{top:26%;left:0;right:0;text-align:center;font-weight:700;font-size:26vmin;line-height:1;text-shadow:0 .04em .2em rgba(40,20,0,.6)}
+#meldung{top:14%;left:50%;transform:translate(-50%,-.6em);background:var(--blau);box-shadow:inset 0 0 0 .1em var(--blau),inset 0 0 0 .18em var(--weiss);padding:.55em 1em;border-radius:.45em;font-size:1.15em;opacity:0;transition:opacity .2s,transform .2s;max-width:86vw;text-align:center}
+#meldung.an{opacity:1;transform:translate(-50%,0)}
+#kreuz{left:50%;top:50%;width:.42em;height:.42em;margin:-.21em;border-radius:50%;background:var(--weiss);box-shadow:0 0 0 .1em rgba(20,18,16,.5)}
+#weg{left:0;top:0;display:grid;justify-items:center;gap:.3em;font-weight:700;text-shadow:0 0 .3em #000}
+#weg i{width:1em;height:1em;background:#ff5a1f;border:.16em solid var(--weiss);transform:rotate(45deg)}
+#aktion{left:50%;bottom:var(--rand);transform:translateX(-50%);display:flex;align-items:center;gap:.55em;white-space:nowrap;background:rgba(20,18,16,.78);border-radius:.45em;padding:.5em .7em;font-size:1.25em;font-weight:700}
+#aktion kbd{background:var(--gelb)}#aktion span+kbd{margin-left:.6em}
+#tasten{top:var(--rand);left:var(--rand);display:grid;gap:.3em;font-size:.86em;text-shadow:0 0 .35em rgba(20,10,0,.9);transition:opacity .8s}
+#tasten div{display:flex;align-items:center;gap:.55em}
+#tasten kbd{font-size:.86em}#tasten.leise{opacity:0}
+
+/* Fernbedienung für Handys */
+#fern{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:space-between;align-items:flex-end;padding:12px;pointer-events:none}
+body[data-ui=spiel] #fern:not([hidden]){display:flex}
+#fern s{text-decoration:none;display:grid;place-items:center;height:46px;border-radius:10px;background:rgba(253,251,246,.8);color:var(--ink);font-weight:700;font-size:20px;pointer-events:auto;touch-action:none}
+#fern s.an{background:var(--gelb)}
+#fern .kreuz,#fern .ziff{display:grid;grid-template-columns:repeat(3,48px);gap:6px}
+#fern .kreuz [data-k=up]{grid-column:2}#fern .kreuz [data-k=left]{grid-column:1}#fern .kreuz [data-k=down]{grid-column:2}#fern .ziff [data-k="0"]{grid-column:2}
+#fern .zur{position:fixed;top:12px;right:12px;padding:0 14px;height:40px}
+.touch #werte,.touch #cockpit,.touch #muni{bottom:auto;top:64px;font-size:14px}.touch #tasten{display:none}.touch #aktion{bottom:232px;font-size:16px}.touch #bild{height:80px}
+@media(max-width:700px){#menu{justify-content:flex-start}#aktion{font-size:1em}#tasten{display:none}}
+@media(prefers-reduced-motion:reduce){#menu button,#meldung{transition:none}#gang.neu{animation:none}}
+.touch #meldung{top:10px;z-index:2;font-size:16px;max-width:60vw}
