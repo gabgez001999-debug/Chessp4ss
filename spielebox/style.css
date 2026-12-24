@@ -21,15 +21,15 @@ kbd{display:inline-block;font:700 1em/1 "Barlow Condensed",sans-serif;min-width:
 .ort button:disabled{opacity:.55}
 
 /* Autobahnschild */
-#menu{display:flex;flex-direction:column;justify-content:center;gap:3vmin;align-items:flex-start}
-#menu h1{font-size:clamp(44px,11vmin,140px);color:var(--weiss);text-shadow:0 .03em .25em rgba(60,30,0,.55)}
-#menu nav{display:grid;gap:1.8vmin;width:min(100%,82vmin)}
-#menu button{display:flex;align-items:center;gap:.8em;padding:.75em 1em;background:var(--blau);color:var(--weiss);border-radius:.6em;box-shadow:inset 0 0 0 .16em var(--blau),inset 0 0 0 .28em var(--weiss),0 .3em .9em rgba(40,20,0,.3);transition:transform .15s}
-#menu button b{font-size:2.3em;line-height:1;width:1.1em;height:1.3em;display:grid;place-items:center;border-radius:.16em;background:var(--weiss);color:var(--blau)}
-#menu strong{display:block;font-size:1.75em;line-height:1.05}
-#menu small{font-size:1em}
-#menu button.an{background:var(--gelb);color:var(--ink);box-shadow:inset 0 0 0 .16em var(--gelb),inset 0 0 0 .28em var(--ink),0 .5em 1.4em rgba(40,20,0,.4);transform:translateX(2.4vmin)}
-#menu button.an b{background:var(--ink);color:var(--gelb)}
+.liste{display:flex;flex-direction:column;justify-content:center;gap:3vmin;align-items:flex-start}
+.liste h1{font-size:clamp(44px,11vmin,140px);color:var(--weiss);text-shadow:0 .03em .25em rgba(60,30,0,.55)}
+.liste nav{display:grid;gap:1.8vmin;width:min(100%,82vmin)}
+.liste button{display:flex;align-items:center;gap:.8em;padding:.75em 1em;background:var(--blau);color:var(--weiss);border-radius:.6em;box-shadow:inset 0 0 0 .16em var(--blau),inset 0 0 0 .28em var(--weiss),0 .3em .9em rgba(40,20,0,.3);transition:transform .15s}
+.liste button b{font-size:2.3em;line-height:1;width:1.1em;height:1.3em;display:grid;place-items:center;border-radius:.16em;background:var(--weiss);color:var(--blau)}
+.liste strong{display:block;font-size:1.75em;line-height:1.05}
+.liste small{font-size:1em}
+.liste button.an{background:var(--gelb);color:var(--ink);box-shadow:inset 0 0 0 .16em var(--gelb),inset 0 0 0 .28em var(--ink),0 .5em 1.4em rgba(40,20,0,.4);transform:translateX(2.4vmin)}
+.liste button.an b{background:var(--ink);color:var(--gelb)}
 
 .tafel{display:flex;flex-direction:column;justify-content:center;gap:1.6vmin;align-items:flex-start;background:rgba(13,60,118,.88);color:var(--weiss);padding-left:max(var(--rand),12vw)}
 .tafel h2{font-size:clamp(44px,12vmin,150px);margin-bottom:.15em}
@@ -82,6 +82,31 @@ body[data-ui=spiel] #fern:not([hidden]){display:flex}
 #fern .kreuz [data-k=up]{grid-column:2}#fern .kreuz [data-k=left]{grid-column:1}#fern .kreuz [data-k=down]{grid-column:2}#fern .ziff [data-k="0"]{grid-column:2}
 #fern .zur{position:fixed;top:12px;right:12px;padding:0 14px;height:40px}
 .touch #werte,.touch #cockpit,.touch #muni{bottom:auto;top:64px;font-size:14px}.touch #tasten{display:none}.touch #aktion{bottom:232px;font-size:16px}.touch #bild{height:80px}
-@media(max-width:700px){#menu{justify-content:flex-start}#aktion{font-size:1em}#tasten{display:none}}
-@media(prefers-reduced-motion:reduce){#menu button,#meldung{transition:none}#gang.neu{animation:none}}
+@media(max-width:700px){.liste{justify-content:flex-start}#aktion{font-size:1em}#tasten{display:none}}
+@media(prefers-reduced-motion:reduce){.liste button,#meldung{transition:none}#gang.neu{animation:none}}
 .touch #meldung{top:10px;z-index:2;font-size:16px;max-width:60vw}
+
+.liste button:disabled{opacity:.55;cursor:default}
+#kapitel h1{font-size:clamp(38px,9vmin,110px)}#kapitel nav{gap:1.3vmin}#kapitel button{padding:.5em .9em}#kapitel strong{font-size:1.5em}#kapitel button b{font-size:1.9em}
+#mess{top:calc(var(--rand) + 3.1em);left:50%;transform:translateX(-50%);width:clamp(200px,44vmin,520px);background:rgba(20,18,16,.72);border-radius:.4em;padding:.4em .7em .55em;text-align:center;font-weight:700}
+#mess i{display:block;height:.55em;margin-top:.3em;background:rgba(253,251,246,.22);border-radius:.15em;overflow:hidden}
+#mess b{display:block;height:100%;background:var(--gelb);transform-origin:0 0}#mess i.rot b{background:#ff5a3c}
+#mess:not([hidden])~#meldung{top:27%}
+/* Zwischenszenen */
+#film i{position:fixed;left:0;right:0;height:11vh;background:#000;top:0;animation:balkenO .6s}#film i+i{top:auto;bottom:0;animation-name:balkenU}
+@keyframes balkenO{from{transform:translateY(-100%)}}@keyframes balkenU{from{transform:translateY(100%)}}
+#film p{position:fixed;right:var(--rand);top:0;height:11vh;display:flex;align-items:center;gap:.45em;font-size:.82em;color:rgba(253,251,246,.75)}#film kbd+kbd{margin-left:.6em}#film kbd{font-size:.86em}
+#unter{position:fixed;left:50%;bottom:26%;transform:translateX(-50%);width:max-content;max-width:min(88vw,34em);text-align:center;color:var(--weiss);font-size:1.4em;line-height:1.2;background:rgba(20,18,16,.72);padding:.35em .7em;border-radius:.35em;pointer-events:none}
+.film #unter{bottom:13vh;font-size:1.65em;background:none;text-shadow:0 .06em .15em #000,0 0 .5em rgba(0,0,0,.9)}
+#unter b{color:var(--gelb);margin-right:.5em}
+#karte{position:fixed;left:max(var(--rand),7vw);bottom:20vh;color:var(--weiss);animation:karte .9s .5s both}
+#karte b{display:inline-block;background:var(--gelb);color:var(--ink);font-size:1.3em;padding:.15em .6em;border-radius:.25em}
+#karte strong{display:block;font-size:clamp(44px,13vmin,170px);line-height:1;margin-top:.12em;text-shadow:0 .03em .25em rgba(40,20,0,.6)}
+@keyframes karte{from{opacity:0;transform:translateY(.5em)}}
+#schwarz{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;pointer-events:none}
+body:not([data-ui=spiel]) #film,body:not([data-ui=spiel]) #unter,body:not([data-ui=spiel]) #karte,body:not([data-ui=spiel]) #schwarz{display:none!important}
+.film #hud>*{visibility:hidden}
+.touch #unter{bottom:34%;font-size:15px}
+@media(prefers-reduced-motion:reduce){#film i,#karte{animation:none}}
+@media(max-height:600px) and (min-width:700px){body{font-size:clamp(11px,2.9vh,17px)}.liste h1{font-size:9vh!important}#menu{gap:2vh}#menu nav{gap:1.2vh}#menu button{padding:.55em .9em}}
+@media(max-height:600px) and (max-width:699px) and (orientation:landscape){body{font-size:11px}.liste h1{font-size:9vh!important}#menu nav,#kapitel nav{gap:1vh}#menu button,#kapitel button{padding:.35em .8em}}

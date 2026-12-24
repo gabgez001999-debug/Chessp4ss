@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Spielebox</title>
-<meta name="claude:search" content="Eine Spieleseite für den Fernseher, bedient mit den Zifferntasten der Fernbedienung. Man fährt in 3D aus der Ich-Perspektive Auto mit Stoßdämpfern, Gangschaltung und Crash-Schäden, steigt aus, schießt, hämmert und isst Vorräte aus Fallschirmkisten. Gestaltet wie deutsche Verkehrsschilder im Abendlicht. Auch: Fahrsimulator, Crash-Spiel, TV-Browsergame.">
+<meta name="claude:search" content="Eine Spieleseite für den Fernseher, bedient mit den Zifferntasten der Fernbedienung. Man fährt in 3D aus der Ich-Perspektive Auto mit Stoßdämpfern, Gangschaltung und Crash-Schäden, steigt aus, schießt, hämmert und isst Vorräte aus Fallschirmkisten. Dazu eine Geschichte in fünf Kapiteln mit filmischen Zwischenszenen und deutschen Dialogen. Gestaltet wie deutsche Verkehrsschilder im Abendlicht. Auch: Fahrsimulator, Crash-Spiel, TV-Browsergame.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -19,19 +19,33 @@
   <p class="hin">Drücke <kbd>OK</kbd> auf der Fernbedienung</p>
 </section>
 
-<section id="menu" hidden>
+<section id="menu" class="liste" hidden>
   <h1>Spielebox</h1>
   <nav>
-    <button data-a="frei"><b>1</b><span><strong>Freie Fahrt</strong><small>Fahren, aussteigen, überleben</small></span></button>
-    <button data-a="zeit"><b>2</b><span><strong>Zeitrennen</strong><small id="bestZeit">Noch keine Bestzeit</small></span></button>
-    <button data-a="crash"><b>3</b><span><strong>Crash-Test</strong><small id="bestCrash">Noch kein Rekord</small></span></button>
+    <button data-a="story"><b>1</b><span><strong>Missionen</strong><small id="bestStory">Fünf Kapitel mit Zwischenszenen</small></span></button>
+    <button data-a="frei"><b>2</b><span><strong>Freie Fahrt</strong><small>Fahren, aussteigen, überleben</small></span></button>
+    <button data-a="zeit"><b>3</b><span><strong>Zeitrennen</strong><small id="bestZeit">Noch keine Bestzeit</small></span></button>
+    <button data-a="crash"><b>4</b><span><strong>Crash-Test</strong><small id="bestCrash">Noch kein Rekord</small></span></button>
   </nav>
   <p class="hin">Ziffer drücken oder mit den Pfeilen wählen und <kbd>OK</kbd></p>
+</section>
+
+<section id="kapitel" class="liste" hidden>
+  <h1>Missionen</h1>
+  <nav>
+    <button data-a="k1" id="k1"><b>1</b><span><strong></strong><small></small></span></button>
+    <button data-a="k2" id="k2"><b>2</b><span><strong></strong><small></small></span></button>
+    <button data-a="k3" id="k3"><b>3</b><span><strong></strong><small></small></span></button>
+    <button data-a="k4" id="k4"><b>4</b><span><strong></strong><small></small></span></button>
+    <button data-a="k5" id="k5"><b>5</b><span><strong></strong><small></small></span></button>
+  </nav>
+  <p class="hin"><kbd>Zurück</kbd> zum Menü</p>
 </section>
 
 <section id="hud" hidden>
   <div id="rahmen"></div>
   <div id="modus" hidden></div>
+  <div id="mess" hidden><span id="messT"></span><i><b id="messB"></b></i></div>
   <div id="zahl"></div>
   <div id="meldung" role="status"></div>
   <div id="kreuz"></div>
@@ -49,6 +63,11 @@
   <div id="tasten"></div>
 </section>
 
+<div id="film" hidden><i></i><i></i><p><kbd>OK</kbd> Weiter <kbd>0</kbd> Überspringen</p></div>
+<div id="karte" hidden><b id="karteA"></b><strong id="karteB"></strong></div>
+<div id="unter" hidden><b id="unterN"></b><span id="unterT"></span></div>
+<div id="schwarz" hidden></div>
+
 <section id="pause" class="tafel" hidden>
   <h2>Pause</h2>
   <button data-a="weiter">Weiterspielen</button>
@@ -63,7 +82,8 @@
   <h2 id="endeTitel">Ziel</h2>
   <p id="endeText"></p>
   <p id="endeRekord" class="rek" hidden>Neuer Rekord</p>
-  <button data-a="neu">Nochmal</button>
+  <button data-a="naechst" id="endeNaechst" hidden>Nächstes Kapitel</button>
+  <button data-a="neu" id="endeNeu">Nochmal</button>
   <button data-a="menu">Andere Spiele</button>
 </section>
 

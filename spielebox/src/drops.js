@@ -20,6 +20,7 @@ export function dropCrate(x, z, near) {
   c.chute = new T.Mesh(G.ch, G.cm); g.add(c.chute); const b = c.body = new Body(42, 0.42, 0.42, 0.42); b.pos.set(X, ground.height(X, Z) + (near ? 42 : 0.44), Z); b.q.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.random() * 6); b.crate = c; b.mu = 0.8; phys.add(b); scene.add(g); if (!near) { c.state = 'zu'; g.remove(c.chute); c.chute = null; } else synth('flugzeug', 1);
   const food = ['burger', 'apfel', 'brezel'], dr = ['wasser', 'cola'], r = a => a[Math.floor(Math.random() * a.length)]; c.kinds = [r(food), r(dr), 'munition']; if (Math.random() < 0.4) c.kinds[Math.floor(Math.random() * 3)] = r(food.concat(dr)); crates.push(c); return c;
 }
+export function fallschirm(c) { c.state = 'fall'; c.t = 0; c.chute = new T.Mesh(G.ch, G.cm); c.g.add(c.chute); synth('flugzeug', 1); }
 export function openCrate(c) {
   if (c.state !== 'zu') return; c.state = 'offen'; c.t = 0; const n = c.kinds.length; c.kinds.forEach((k, i) => { const m = ITEMS[k].m(); m.scale.setScalar(1.75); m.position.set((i - (n - 1) / 2) * 0.25, 0.1, (i % 2) * 0.12 - 0.05); m.rotation.y = i; c.g.add(m); c.items.push({ kind: k, m, crate: c }); });
 }

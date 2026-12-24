@@ -35,6 +35,7 @@ function layout() {
   });
   for (const s of [-90, 0, 90]) { road(line(s, -94.5, s, 94.5), 9, 1).flat = 1; road(line(-94.5, s, 94.5, s), 9, 1).flat = 1; }
 }
+export const HOF = { x: -185, z: -24, r: 25, y: 0 }, lerpH = (x, z) => base(x, z);
 function heights() {
   const best = new Float32Array(H.length).fill(1e9), ry = new Float32Array(H.length);
   for (const { P, w } of roads) for (const p of P) {
@@ -45,6 +46,10 @@ function heights() {
     }
   }
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const k = j * (N + 1) + i; H[k] = lerp(ry[k], h0(i * STEP - HALF, j * STEP - HALF), sm(9, 27, best[k])); }
+  // Kralls Hof: ebener Schotterplatz an der Weststraße
+  const py = HOF.y = lerpH(HOF.x, -2);
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const k = j * (N + 1) + i, d = Math.hypot(i * STEP - HALF - HOF.x, j * STEP - HALF - HOF.z); if (d < HOF.r + 18) H[k] = lerp(py, H[k], sm(HOF.r, HOF.r + 18, d)); }
+  for (let j = 0; j < 400; j++) for (let i = 0; i < 400; i++) if (Math.hypot(i * 2 + 1 - HALF - HOF.x, j * 2 + 1 - HALF - HOF.z) < HOF.r) SURF[j * 400 + i] = 2;
   for (const { P, w, type } of roads) for (const p of P) for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
     const i = Math.floor((p.x + a * 1.5 + HALF) / 2), j = Math.floor((p.z + b * 1.5 + HALF) / 2);
     if (Math.hypot(i * 2 + 1 - HALF - p.x, j * 2 + 1 - HALF - p.z) < w / 2 + 0.9) { const k = j * 400 + i; if (SURF[k] !== 1) SURF[k] = type; }
@@ -130,12 +135,12 @@ export function buildWorld(sc, ph) {
   terrain(); roadMeshes(); town(); nature(); sky(); tests(); street();
 }
 function terrain() {
-  const C = 25, g1 = new T.Color(0x8d9b4a), g2 = new T.Color(0xb3a658), g3 = new T.Color(0x6f8440), c = new T.Color();
+  const C = 25, g1 = new T.Color(0x8d9b4a), g2 = new T.Color(0xb3a658), g3 = new T.Color(0x6f8440), g4 = new T.Color(0x9c8260), c = new T.Color();
   for (let cj = 0; cj < N; cj += C) for (let ci = 0; ci < N; ci += C) {
     const p = [], col = [], ix = [];
     for (let j = 0; j <= C; j++) for (let i = 0; i <= C; i++) {
       const x = (ci + i) * STEP - HALF, z = (cj + j) * STEP - HALF, h = H[(cj + j) * (N + 1) + ci + i]; p.push(x, h, z);
-      const n = 0.5 + 0.5 * Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) * Math.cos(z * 0.09); c.copy(g1).lerp(n > 0.5 ? g2 : g3, Math.abs(n - 0.5) * 1.5); c.offsetHSL(0, 0, rnd(-0.018, 0.018)); col.push(c.r, c.g, c.b);
+      const n = 0.5 + 0.5 * Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) * Math.cos(z * 0.09); c.copy(g1).lerp(n > 0.5 ? g2 : g3, Math.abs(n - 0.5) * 1.5); c.lerp(g4, 1 - sm(HOF.r - 5, HOF.r + 2, Math.hypot(x - HOF.x, z - HOF.z))); c.offsetHSL(0, 0, rnd(-0.018, 0.018)); col.push(c.r, c.g, c.b);
     }
     const W = C + 1; for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const a = j * W + i; ix.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(ix); g.computeVertexNormals();
@@ -169,11 +174,12 @@ function roadMeshes() {
   const z = new MB(); for (const x of [-90, 0, 90]) for (const y of [-90, 0, 90]) for (let i = -3; i <= 3; i++) { z.box(x + i * 1.15, 0.05, y + 6, 0.55, 0.01, 2.4, 0xe9e3d6); z.box(x + 6, 0.05, y + i * 1.15, 2.4, 0.01, 0.55, 0xe9e3d6); }
   const zm = new T.Mesh(bake(z.build()), new T.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -30 })); zm.renderOrder = 3; scene.add(zm);
 }
-const shadows = []; // für die gebackene Stadt-Schattenkarte
+const NM = [], shadows = []; // für die gebackene Stadt-Schattenkarte
 const SUN = new T.Vector3(-0.62, 0.55, 0.45).normalize();
 export { SUN };
-function facadeTex() {
+function facadeTex(glow) {
   return canvasTex(256, 256, (c, w, h) => {
+    const lit = () => { c.globalCompositeOperation = 'multiply'; c.fillStyle = '#5c6ca0'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; for (let x = 0; x < 2; x++) { const X = x * 128 + 36, Y = x * 128 + 26; c.fillStyle = '#ffb45e'; c.fillRect(X, Y + 29, 26, 43); c.fillRect(X + 30, Y + 29, 26, 43); c.fillRect(X, Y, 26, 26); c.fillRect(X + 30, Y, 26, 26); } };
     c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { c.fillStyle = `rgba(90,70,50,${Math.random() * 0.07})`; c.fillRect(Math.random() * w, Math.random() * h, 5, 3); }
     c.fillStyle = 'rgba(90,75,60,.28)'; c.fillRect(0, 122, w, 5); c.fillRect(0, 250, w, 5);
     for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
@@ -181,13 +187,15 @@ function facadeTex() {
       const g = c.createLinearGradient(X, Y, X + 56, Y + 72); g.addColorStop(0, '#4b5d6e'); g.addColorStop(0.5, x === y ? '#e6b378' : '#6d8193'); g.addColorStop(1, '#2f3d4b'); c.fillStyle = g; c.fillRect(X, Y, 56, 72);
       c.fillStyle = '#efe9df'; c.fillRect(X + 26, Y, 4, 72); c.fillRect(X, Y + 26, 56, 3); if (x !== y) { c.fillStyle = 'rgba(250,240,225,.55)'; c.fillRect(X, Y, 11, 72); c.fillRect(X + 45, Y, 11, 72); }
     }
+    if (glow) lit();
   });
 }
-function shopTex() {
+function shopTex(glow) {
   return canvasTex(256, 128, (c, w, h) => {
     c.fillStyle = '#f2ece2'; c.fillRect(0, 0, w, h); c.fillStyle = '#7b2d26'; c.fillRect(0, 8, w, 24); c.fillStyle = '#f7e7c3'; for (let i = 0; i < 9; i++) c.fillRect(28 + i * 11, 15, 7, 10);
     c.fillStyle = '#2d3a44'; c.fillRect(12, 40, 150, 76); c.fillStyle = '#f0b868'; c.fillRect(18, 46, 138, 36); c.fillStyle = 'rgba(40,45,50,.65)'; for (let i = 0; i < 6; i++) c.fillRect(24 + i * 22, 62 + (i % 3) * 6, 14, 54 - (i % 3) * 6);
     c.fillStyle = '#4a3527'; c.fillRect(184, 40, 50, 88); c.fillStyle = '#9fb2bd'; c.fillRect(191, 48, 36, 44); c.fillStyle = '#6b625a'; c.fillRect(0, 118, 184, 10); c.fillRect(234, 118, 22, 10);
+    if (glow) { c.globalCompositeOperation = 'multiply'; c.fillStyle = '#5c6ca0'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#ffbe6b'; c.fillRect(18, 46, 138, 36); c.fillStyle = '#f7e7c3'; for (let i = 0; i < 9; i++) c.fillRect(28 + i * 11, 15, 7, 10); }
   });
 }
 const PAINT = [0xe8c9a0, 0xd98f6a, 0xe9dcc4, 0xc9b28d, 0xd9b36c, 0xb9c0b5, 0xc97f63, 0xe6d6b0];
@@ -220,6 +228,18 @@ function town() {
   }
   // Wohnhäuser außen herum
   for (const s of [-1, 1]) for (let t = -84; t <= 84; t += 21) { if (Math.abs(t) < 12) continue; const j = rnd(-1.5, 1.5); block(t, s * (108 + j), rnd(10, 14), 9, 6.2, true); block(s * (109 - j), t, rnd(10, 13), 9, 6.2, true); }
+  // Maras Werkstatt: offene Halle mit Einrichtung
+  const wx = -15, wz = 75, W = 0xd8cdb8, wy = 0.13, wand = (x, z, sx, sz) => { etc.box(x, wy + 2.2, z, sx, 4.4, sz, W); etc.box(x, wy + 0.6, z, sx + 0.04, 1.2, sz + 0.04, 0x2f6f73); statics.add({ x, z, yaw: 0, hx: sx / 2, hz: sz / 2, y0: -1, y1: 4.6, wall: true }); };
+  wand(wx, 79.9, 16, 0.3); wand(-22.9, wz, 0.3, 9.8); wand(-7.1, wz, 0.3, 9.8); wand(-22.4, 70.2, 1.2, 0.35); wand(-7.6, 70.2, 1.2, 0.35); etc.box(wx, wy + 4.5, wz, 16.6, 0.25, 11, 0x6a625b).box(wx, wy + 0.015, wz, 15.6, 0.03, 9.6, 0x8b867f).box(wx, wy + 4.05, 69.95, 16, 1.0, 0.4, 0x2f6f73); shadows.push([-23, 70, -7, 80, 4.6]);
+  for (const s of [-1, 1]) etc.box(-18.4 + s * 1.5, wy + 1.4, 76, 0.28, 2.8, 0.36, 0xf0b400).box(-18.4 + s * 0.8, wy + 0.5, 76, 1.2, 0.1, 0.2, 0x4a4d50); for (let i = 0; i < 3; i++) { etc.box(-10.6, wy + 0.5 + i * 0.75, 79.3, 5, 0.06, 0.7, 0x7a5a3a); for (let j = 0; j < 7; j++) etc.box(-12.6 + j * 0.65, wy + 0.7 + i * 0.75, 79.3, 0.35, 0.3 + (j * 7 % 3) * 0.06, 0.4, [0xc1121c, 0x2e6da4, 0x8a8f93, 0xf0b400][(i + j) % 4]); }
+  for (let i = 0; i < 4; i++) etc.cyl(-21.8, wy + 0.13 + i * 0.22, 78.6, 0.36, 0.36, 0.2, 0x1d1c1c, 14).cyl(-21, wy + 0.13 + i * 0.22, 77.9, 0.36, 0.36, 0.2, i % 2 ? 0x262424 : 0x1d1c1c, 14); etc.box(-9, wy + 0.5, 74.5, 0.8, 1, 1.4, 0xb3261e).box(-9.42, wy + 0.5, 74.5, 0.02, 0.8, 1.2, 0xd8d3c8); statics.add({ x: -9, z: 74.5, yaw: 0, hx: 0.4, hz: 0.7, y0: -1, y1: 1.1 });
+  const sch = new T.Mesh(new T.PlaneGeometry(9, 0.8), new T.MeshBasicMaterial({ map: canvasTex(1024, 92, (c, w, h) => { c.fillStyle = '#2f6f73'; c.fillRect(0, 0, w, h); c.fillStyle = '#fdf2d8'; c.font = '700 84px "Barlow Condensed",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('KFZ-WERKSTATT MARA', w / 2, h / 2 + 6); }, false) })); sch.position.set(wx, wy + 4.05, 69.73); sch.rotation.y = Math.PI; scene.add(sch);
+  // Kralls Hof: Schuppen, Container, Zaun
+  { const X = HOF.x, Zz = HOF.z, Y = HOF.y, box = (x, z, sx, h, sz, c, wall) => { etc.box(x, Y + h / 2, z, sx, h, sz, c); statics.add({ x, z, yaw: 0, hx: sx / 2, hz: sz / 2, y0: Y - 1, y1: Y + h, wall }); };
+    box(X, Zz - 17, 17, 4.6, 7, 0x7d6a5a, true); etc.box(X, Y + 4.75, Zz - 17, 18, 0.3, 8, 0x4a3f38).box(X, Y + 1.7, Zz - 13.45, 4.6, 3.4, 0.1, 0x3a3634); for (let i = 0; i < 6; i++) etc.box(X, Y + 0.4 + i * 0.55, Zz - 13.38, 4.6, 0.04, 0.06, 0x57514d);
+    for (const [x, z, c] of [[13, -5, 0x2e6da4], [-15, 3, 0xa6402c], [-15, -5.5, 0x5d7a45]]) { box(X + x, Zz + z, 2.5, 2.6, 6.2, c); for (let i = -4; i <= 4; i++) for (const s of [-1, 1]) etc.box(X + x + s * 1.27, Y + 1.3, Zz + z + i * 0.68, 0.05, 2.4, 0.12, c); }
+    for (let i = 0; i < 26; i++) { const a = Math.PI * (0.98 + i / 25 * 1.04), x = X + Math.cos(a) * 23, z = Zz + Math.sin(a) * 23; etc.box(x, base(x, z) + 1, z, 0.1, 2.2, 0.1, 0x6b6157); if (i < 25) { const b = Math.PI * (0.98 + (i + 0.5) / 25 * 1.04), q = X + Math.cos(b) * 23, r = Zz + Math.sin(b) * 23; for (const h of [0.6, 1.2, 1.8]) etc.box(q, base(q, r) + h, r, 3.05, 0.14, 0.05, 0x8d8071, 0, -b + Math.PI / 2); statics.add({ x: q, z: r, yaw: -b + Math.PI / 2, hx: 1.5, hz: 0.08, y0: Y - 2, y1: Y + 2 }); } }
+    for (const s of [-1, 1]) etc.cyl(X + s * 9, Y + 3, Zz - 11.5, 0.07, 0.1, 6, 0x4d555b, 7).box(X + s * 9, Y + 6, Zz - 11.2, 0.7, 0.4, 0.3, 0xfff0c0); }
   // Gehwege und Plätze
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * 45, z = sz * 45, park = sx > 0 && sz < 0, lot = sx < 0 && sz > 0;
@@ -232,7 +252,7 @@ function town() {
     const n = ring.length, p = ring[i % n], q = ring[(i + 1) % n], l = Math.hypot(q.x - p.x, q.z - p.z), ox = (q.z - p.z) / l, oz = -(q.x - p.x) / l; const sg = (p.x * ox + p.z * oz) > 0 ? 1 : -1, x = (p.x + q.x) / 2 + ox * 6 * sg, z = (p.z + q.z) / 2 + oz * 6 * sg, y = base(x, z), yaw = Math.atan2(q.x - p.x, q.z - p.z);
     etc.box(x, y + 0.62, z, 0.08, 0.3, l + 0.15, 0xc3c8ca, 0, yaw).box(x + ox * 0.1 * sg, y + 0.35, z + oz * 0.1 * sg, 0.1, 0.8, 0.12, 0x8b9194, 0, yaw); statics.add({ x, z, yaw, hx: 0.09, hz: l / 2 + 0.08, y0: y - 1, y1: y + 0.8 });
   }
-  scene.add(new T.Mesh(bake(wall.build(true)), new T.MeshBasicMaterial({ vertexColors: true, map: facadeTex() })), new T.Mesh(bake(shop.build(true)), new T.MeshBasicMaterial({ vertexColors: true, map: shopTex() })), new T.Mesh(bake(etc.build()), new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
+  scene.add(new T.Mesh(bake(wall.build(true)), NM[0] = new T.MeshBasicMaterial({ vertexColors: true, map: facadeTex() })), new T.Mesh(bake(shop.build(true)), NM[1] = new T.MeshBasicMaterial({ vertexColors: true, map: shopTex() })), new T.Mesh(bake(etc.build()), new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })));
 }
 function bakeShadows() {
   // Schlagschatten der Häuser in eine Textur backen: weich, ohne Echtzeit-Kosten
@@ -251,7 +271,7 @@ function bakeShadows() {
   const g = new T.PlaneGeometry(W, W); g.rotateX(-Math.PI / 2);
   const m = new T.Mesh(g, new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.42, depthWrite: false, color: 0x2a1c3a, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -40 })); m.position.y = 0.16; m.renderOrder = 4; scene.add(m);
 }
-function clear(x, z, r) { for (const { P, w } of roads) for (const p of P) { const dx = p.x - x, dz = p.z - z, q = w / 2 + r; if (dx * dx + dz * dz < q * q) return false; } return !statics.near(x, z, r, []).length; }
+function clear(x, z, r) { if (Math.hypot(x - HOF.x, z - HOF.z) < HOF.r + 3) return false; for (const { P, w } of roads) for (const p of P) { const dx = p.x - x, dz = p.z - z, q = w / 2 + r; if (dx * dx + dz * dz < q * q) return false; } return !statics.near(x, z, r, []).length; }
 export const isFree = clear;
 const groves = [], chunks = []; export const view = { fog: 330, tree: 8100, tall: 12000, small: 3600 };
 export function setView(q) { Object.assign(view, [{ fog: 175, tree: 900, tall: 6400, small: 1600 }, { fog: 240, tree: 3000, tall: 9000, small: 2500 }, { fog: 330, tree: 8100, tall: 12000, small: 3600 }][q]); scene.fog.near = view.fog * 0.33; scene.fog.far = view.fog; }
@@ -282,7 +302,19 @@ function sky() {
   const mm = new T.Mesh(M.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false, side: T.DoubleSide, depthWrite: false })); mm.renderOrder = -9; mm.frustumCulled = false; d.add(mm);
   const cl = new MB(); for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, R = 480, y = 120 + (i * 53 % 90); for (let j = 0; j < 4; j++) cl.ball(Math.cos(a + j * 0.05) * R, y + (j % 2) * 5, Math.sin(a + j * 0.05) * R, 20 + (j * 7 % 12), j % 2 ? 0xfff1dc : 0xfbe2c4, 0.32); }
   const cm = new T.Mesh(cl.build(), new T.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, transparent: true, opacity: 0.85 })); cm.renderOrder = -8; cm.frustumCulled = false; d.add(cm);
-  scene.add(d); scene.add(new T.HemisphereLight(0xdfe9ff, 0x9c8460, 1.75)); const s = new T.DirectionalLight(0xffdcae, 2.7); s.position.copy(SUN); scene.add(s);
+  scene.add(d); Li.hemi = new T.HemisphereLight(0xdfe9ff, 0x9c8460, 1.75); scene.add(Li.hemi); const s = Li.sun = new T.DirectionalLight(0xffdcae, 2.7); s.position.copy(SUN); scene.add(s); Li.sky = [d.material, mm.material, cm.material];
+}
+// Tageszeit: 'abend' (Standard) oder 'nacht' mit Laternen und Scheinwerfer
+const Li = {}; export let night = false;
+export function setTime(n) {
+  night = n === 'nacht'; const f = night ? 0x1b2742 : HAZE; scene.fog.color.set(f); scene.background.set(f);  Li.hemi.intensity = night ? 0.95 : 1.75; Li.hemi.color.set(night ? 0x8ea6dc : 0xdfe9ff); Li.sun.intensity = night ? 0.75 : 2.7; Li.sun.color.set(night ? 0x9fb8ff : 0xffdcae);
+  Li.sky[0].color.set(night ? 0x1f2d55 : 0xffffff); Li.sky[1].color.set(night ? 0x2b3860 : 0xffffff); Li.sky[2].color.set(night ? 0x35426a : 0xffffff); 
+  if (!Li.baked) { Li.baked = []; scene.traverse(o => { const m = o.material; if (m && m.isMeshBasicMaterial && m.vertexColors && !Li.sky.includes(m) && !NM.includes(m) && !Li.baked.includes(m)) Li.baked.push(m); }); }
+  for (const m of Li.baked) m.color.set(night ? 0x6a7ab0 : 0xffffff);
+  if (night && !Li.nt) Li.nt = [facadeTex(true), shopTex(true)]; NM.forEach((m, i) => { if (!m.tag) m.tag = m.map; m.map = night ? Li.nt[i] : m.tag; });
+  if (night && !Li.glow) { const M = new MB(), G = new T.BufferGeometry(), P = []; const add = (x, y, z, r) => { P.push(x, y, z); M.add(new T.CircleGeometry(r, 20), mat(x, ground.height(x, z) + 0.07, z, -Math.PI / 2), 0xffffff); }; for (const o of props) if (o.kind === 'laterne') add(o.x + Math.cos(o.mesh.rotation.y) * 1.05, 5.05, o.z - Math.sin(o.mesh.rotation.y) * 1.05, 5.5); for (const s of [-1, 1]) add(HOF.x + s * 9, HOF.y + 6, HOF.z - 11, 8); add(-15, 3.6, 73, 6);
+    const c = canvasTex(64, 64, c => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,214,150,1)'); g.addColorStop(0.35, 'rgba(255,190,110,.42)'); g.addColorStop(1, 'rgba(255,170,90,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }, false); G.setAttribute('position', new T.Float32BufferAttribute(P, 3)); const pt = new T.Points(G, new T.PointsMaterial({ map: c, size: 3.2, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })), pool = new T.Mesh(M.build(true), new T.MeshBasicMaterial({ map: c, transparent: true, opacity: 0.3, depthWrite: false, blending: T.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -70 })); pool.renderOrder = 5; pt.renderOrder = 7; pool.frustumCulled = pt.frustumCulled = false; Li.glow = [pt, pool]; scene.add(pt, pool); }
+  if (Li.glow) Li.glow.forEach(o => o.visible = night);
 }
 function tests() {
   // Stoßdämpfer-Teststrecke auf der Schotterstraße Richtung Süden + Bodenwellen in der Stadt
@@ -314,7 +346,7 @@ function street() {
   resetPlay();
 }
 // Alles Bewegliche neu aufstellen (Rundenstart)
-const play = [];
+const play = []; export const addPlay = (k, x, z, y) => { const o = addProp(k, x, z, y || 0); play.push(o); return o; };
 export function resetPlay(arena) {
   while (play.length) { const o = play.pop(); killProp(o); const i = props.indexOf(o); if (i >= 0) props.splice(i, 1); }
   const P = (k, x, z, y, h) => play.push(addProp(k, x, z, y || 0, h)), gy = 0.137;

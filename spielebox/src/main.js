@@ -2,11 +2,13 @@ import * as T from 'three';
 import { onKey, held, heldFor, axis, driveAxis, releaseAll, bindPad, isTouch } from './input.js';
 import * as A from './audio.js';
 import { World, rayBody, pointIn } from './physics.js';
-import { buildWorld, ground, statics, syncProps, setView, props, breakProp, killProp, resetPlay, addProp, ring, surface } from './world.js';
+import { buildWorld, ground, statics, syncProps, setView, night, setTime, props, breakProp, killProp, resetPlay, addProp, ring, surface } from './world.js';
 import { Car, cars, carQuality, hooks, NAME, WR } from './car.js';
 import { ViewModel, Cockpit, ITEMS } from './hands.js';
 import * as D from './drops.js';
 import * as fx from './fx.js';
+import * as Y from './story.js';
+import { film, filmTick, filmTaste, initFilm } from './cutscene.js';
 import { MB, vcMat, clamp, lerp } from './mesh.js';
 
 const $ = id => document.getElementById(id), V = () => new T.Vector3(), v1 = V(), v2 = V(), v3 = V(), v4 = V();
@@ -32,35 +34,39 @@ document.addEventListener('fullscreenchange', fsChange); document.addEventListen
 // ---------- Oberfläche ----------
 let sel = 0;
 function show(s) {
-  const was = ui; ui = s; for (const k of ['tor', 'menu', 'pause', 'ende']) $(k).hidden = k !== s; $('hud').hidden = s !== 'spiel'; document.body.dataset.ui = s; if (s !== 'spiel') { A.silence(); releaseAll(); } sel = 0; focus(0); if (s === 'menu') { best(); cam.fov = 48; cam.updateProjectionMatrix(); }
+  const was = ui; ui = s; for (const k of ['tor', 'menu', 'kapitel', 'pause', 'ende']) $(k).hidden = k !== s; $('hud').hidden = s !== 'spiel'; document.body.dataset.ui = s; if (s !== 'spiel') { A.silence(); A.hush(); releaseAll(); } sel = 0; focus(0); if (s === 'menu' || s === 'kapitel') { if (Y.story.an) { Y.schlussStory(); start('frei', true); ui = s; } kapitelListe(); best(); cam.fov = 48; cam.updateProjectionMatrix(); }
   if (s === 'pause') grafikText(); if (s === 'spiel') { camFov(); if (was !== 'spiel') last = performance.now(); }
 }
-const btns = () => $(ui) ? [].slice.call($(ui).querySelectorAll('button')) : [];
+const btns = () => $(ui) ? [].slice.call($(ui).querySelectorAll('button:not([hidden]):not([disabled])')) : [];
 function focus(d) { const b = btns(); if (!b.length) return; sel = (sel + d + b.length) % b.length; b.forEach((x, i) => x.classList.toggle('an', i === sel)); if (d) A.synth('menue'); }
 function best() { const t = store.get('zeit'), s = store.get('crash'); $('bestZeit').textContent = t ? 'Bestzeit ' + fmt(t) : 'Noch keine Bestzeit'; $('bestCrash').textContent = s ? 'Rekord ' + s + ' Punkte' : 'Noch kein Rekord'; }
 const fmt = t => Math.floor(t / 60) + ':' + ('0' + (t % 60).toFixed(1)).slice(-4);
-const acts = { voll: torOk, frei: () => start('frei'), zeit: () => start('zeit'), crash: () => start('crash'), weiter: () => show('spiel'), auf: () => { if (P.car) P.car.flip(); show('spiel'); }, neu: () => start(mode), menu: () => show('menu'), grafik: () => { wahl = NAMEN[(NAMEN.indexOf(wahl) + 1) % 4]; store.set('grafik', wahl); setStufe(wahl === 'auto' ? (schwach ? 4 : 0) : WAHL[wahl]); grafikText(); } };
+const acts = { voll: torOk, frei: () => start('frei'), zeit: () => start('zeit'), crash: () => start('crash'), story: () => show('kapitel'), k1: () => kap(0), k2: () => kap(1), k3: () => kap(2), k4: () => kap(3), k5: () => kap(4), naechst: () => kap(Math.min(4, Y.story.kapitel + 1)), weiter: () => show('spiel'), auf: () => { if (P.car) P.car.flip(); show('spiel'); }, neu: () => { if (mode !== 'story') return start(mode); if (G.fertig) return kap(Y.story.kapitel); G.over = false; P.dead = 0; P.hp = 100; show('spiel'); Y.nochmal(); }, menu: () => show('menu'), grafik: () => { wahl = NAMEN[(NAMEN.indexOf(wahl) + 1) % 4]; store.set('grafik', wahl); setStufe(wahl === 'auto' ? (schwach ? 4 : 0) : WAHL[wahl]); grafikText(); } };
 document.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (b) acts[b.dataset.a](); });
 document.addEventListener('mouseover', e => { const b = e.target.closest('button[data-a]'); if (b) { const i = btns().indexOf(b); if (i >= 0 && i !== sel) { sel = i; focus(0); } } });
 history.replaceState({ a: 1 }, ''); history.pushState({ a: 2 }, ''); addEventListener('popstate', () => { history.pushState({ a: 2 }, ''); back(); });
-let backT = 0; function back() { const n = performance.now(); if (n - backT < 250) return; backT = n; if (ui === 'spiel') show('pause'); else if (ui === 'pause') show('spiel'); else if (ui === 'ende') show('menu'); }
+let backT = 0; function back() { const n = performance.now(); if (n - backT < 250) return; backT = n; if (ui === 'spiel') show('pause'); else if (ui === 'pause') show('spiel'); else if (ui === 'ende' || ui === 'kapitel') show('menu'); }
 onKey((k, e) => {
   if (k === 'back') { if (e.fresh) back(); return; }
   if (ui === 'spiel') { if (e.fresh) gameKey(k); return; }
   if (!e.fresh && k === 'ok') return; if (k === 'up' || k === 'left') focus(-1); if (k === 'down' || k === 'right') focus(1);
-  if (k === 'ok') { const b = btns()[sel]; if (b) acts[b.dataset.a](); } if (ui === 'menu' && e.fresh && '123'.includes(k)) acts[['frei', 'zeit', 'crash'][k - 1]]();
+  if (k === 'ok') { const b = btns()[sel]; if (b) acts[b.dataset.a](); } if (ui === 'menu' && e.fresh && '1234'.includes(k)) acts[['story', 'frei', 'zeit', 'crash'][k - 1]](); else if (ui === 'kapitel' && e.fresh && '12345'.includes(k) && k <= offen()) kap(k - 1);
 });
 function toast(t, s = 2.6) { $('meldung').textContent = t; $('meldung').classList.add('an'); toastT = s; }
 let gangT; function gangAnzeige() { const e = $('gang'); e.classList.remove('neu'); void e.offsetWidth; e.classList.add('neu'); }
 
 // ---------- Spielstart ----------
 let gate;
-function start(m) {
+const offen = () => clamp(store.get('kapitel') || 1, 1, 5);
+function kapitelListe() { const n = offen(), f = store.get('kapitel') || 1; Y.KAPITEL.forEach((k, i) => { const b = $('k' + (i + 1)); b.disabled = i >= n; b.querySelector('strong').textContent = k.name; b.querySelector('small').textContent = i >= n ? 'Noch gesperrt' : i < f - 1 ? 'Geschafft' : k.was; }); $('bestStory').textContent = f > 5 ? 'Alle Kapitel geschafft' : f > 1 ? 'Weiter mit Kapitel ' + n : 'Fünf Kapitel mit Zwischenszenen'; }
+function kap(k) { start('story', true); G.fertig = false; show('spiel'); Y.spiele(k); }
+function start(m, quiet) {
+  if (m !== 'story' && Y.story.an) Y.schlussStory(); $('mess').hidden = true; $('endeNaechst').hidden = true; $('endeNeu').textContent = 'Nochmal';
   mode = m; D.resetDrops(); fx.clearSkids(); resetPlay(m === 'crash'); G.over = false; G.time = m === 'crash' ? 120 : 0; G.gate = 0; G.score = 0; G.count = m === 'zeit' ? 3.99 : 0; G.next = m === 'frei' ? 9 : 1e9;
-  cars.forEach(c => { if (c.lost) { c.lost.forEach(l => { c.scene.remove(l.h); phys.remove(l.b); }); c.lost = null; } c.driver = c.ai ? 'ki' : null; if (c.ai) { c.ai.i = c.ai.s; c.ai.stop = false; c.ai.fern = false; c.ai.f = undefined; } Object.assign(c.inp, { gas: 0, brake: 0, steer: 0, hand: 0 }); c.reset(); if (m === 'zeit' && c.ai && c.ai.dir < 0) { c.ai.stop = true; c.driver = null; c.body.pos.set(-370, ground.height(-370, 370) + 0.6, 370); } }); // im Rennen kein Gegenverkehr
+  cars.forEach(c => { c.armor = 1; if (c.lost) { c.lost.forEach(l => { c.scene.remove(l.h); phys.remove(l.b); }); c.lost = null; } c.driver = c.ai ? 'ki' : null; if (c.ai) { c.ai.i = c.ai.s; c.ai.stop = false; c.ai.fern = false; c.ai.f = undefined; } Object.assign(c.inp, { gas: 0, brake: 0, steer: 0, hand: 0 }); c.reset(); if (m === 'zeit' && c.ai && c.ai.dir < 0) { c.ai.stop = true; c.driver = null; c.body.pos.set(-370, ground.height(-370, 370) + 0.6, 370); } }); // im Rennen kein Gegenverkehr
   const c = cars[0]; if (m === 'zeit') { const p = ring[4], q = ring[5]; c.home = [p.x, p.z, Math.atan2(p.x - q.x, p.z - q.z)]; } else c.home = HOME.slice(); c.reset();
   Object.assign(P, { hp: 100, hunger: m === 'frei' ? 82 : 100, durst: m === 'frei' ? 78 : 100, ammo: 12, dead: 0, pitch: 0, hurt: 0, cam: P.cam }); vm.clear(); vm.tool = 'frei'; vm.empty = false; vm.anim = null; vm.show();
-  gate.visible = m === 'zeit'; if (m === 'zeit') setGate(); enter(c, true); rahmenO = -1; $('modus').hidden = m === 'frei'; show('spiel');
+  gate.visible = m === 'zeit'; if (m === 'zeit') setGate(); enter(c, true); rahmenO = -1; $('modus').hidden = m === 'frei' || m === 'story'; if (quiet) return; show('spiel');
   toast(m === 'frei' ? 'Fahr los mit 2. Gleich fällt eine Kiste vom Himmel.' : m === 'zeit' ? 'Eine Runde, zwölf Tore.' : 'Zwei Minuten. Mach alles kaputt.', 4);
 }
 const HOME = [2.2, 30, 0];
@@ -78,9 +84,10 @@ const yawOf = c => { v1.set(0, 0, -1).applyQuaternion(c.body.q); return Math.ata
 function blocked(p, r) { statics.near(p.x, p.z, r, near); for (const o of near) { if (o.y1 < p.y + 0.4) continue; v3.set(p.x, p.y + 0.5, p.z); if (o.r !== undefined ? Math.hypot(o.x - p.x, o.z - p.z) < o.r + r : pointIn({ x: o.x, z: o.z, c: o.c, s: o.s, hx: o.hx + r, hz: o.hz + r, y0: -99, y1: 999 }, v3, v4)) return true; } for (const c of cars) { c.body.toLocal(p, v3); if (Math.abs(v3.x) < 0.9 + r && Math.abs(v3.z) < 2.2 + r && Math.abs(v3.y) < 1.4) return true; } return false; }
 
 function gameKey(k) {
+  if (film.an) return filmTaste(k);
   if (P.dead || G.over) return;
   if (P.car) {
-    if (k === '0') return mode === 'zeit' ? toast('Im Rennen bleibst du sitzen.') : exit(); if (k === '9') { P.cam = (P.cam + 1) % 2; camFov(); cs.yaw = yawOf(P.car); return; } if (k === 'ok' && P.car.upY() < 0.35 && P.car.body.v.length() < 3) P.car.flip(); return;
+    if (k === '0' && mode === 'story' && Y.story.sitz) return toast('Jetzt nicht.'); if (k === '0') return mode === 'zeit' ? toast('Im Rennen bleibst du sitzen.') : exit(); if (k === '9') { P.cam = (P.cam + 1) % 2; camFov(); cs.yaw = yawOf(P.car); return; } if (k === 'ok' && P.car.upY() < 0.35 && P.car.body.v.length() < 3) P.car.flip(); return;
   }
   if (k === '0') { const c = nearCar(); return c ? vm.busy || enter(c) : toast('Kein Auto in der Nähe.'); }
   if (vm.busy) return;
@@ -134,20 +141,20 @@ function explode(q) {
   for (const b of phys.bodies) { v1.copy(b.pos).sub(p); const L = v1.length(); if (L > 9) continue; b.wake(); const f = 1 - L / 9; v1.divideScalar(L || 1); v1.y += 0.55; b.v.addScaledVector(v1, f * (b.car ? 6.5 : Math.min(16, 500 / b.m))); b.w.x += (Math.random() - 0.5) * f * (b.car ? 2 : 9); b.w.z += (Math.random() - 0.5) * f * (b.car ? 2 : 9); if (b.car) { v2.copy(v1).normalize().negate(); b.toLocal(v3.copy(p), v3); v3.x = clamp(v3.x, -0.86, 0.86); v3.y = clamp(v3.y, -0.2, 0.35); v3.z = clamp(v3.z, -2.1, 2.1); b.car.damage(v3.clone(), b.dirLocal(v2.negate(), V()), f * 13); } if (b.prop && b.prop.d.boom && !b.prop.dead && f > 0.3) setTimeout(() => pending.push(b.prop), 90 + Math.random() * 200); }
   const w = P.car ? P.car.body.pos : P.pos, L = w.distanceTo(p); if (L < 8) hurt((1 - L / 8) * (P.car ? 25 : 80));
 }
-function hurt(x) { if (P.dead || G.over) return; P.hp -= x; P.hurt = Math.min(1, P.hurt + x / 30); if (P.hp <= 0) die('Du bist ohnmächtig geworden.'); }
-function die(t) { P.hp = 0; P.dead = 3.2; toast(t + ' Du wachst in der Stadt wieder auf.', 3.2); }
+function hurt(x) { if (P.dead || G.over || film.an) return; if (mode === 'story') x *= 0.45; P.hp -= x; P.hurt = Math.min(1, P.hurt + x / 30); if (P.hp <= 0) die('Du bist ohnmächtig geworden.'); }
+function die(t) { P.hp = 0; if (mode === 'story') return Y.scheitert('Du bist ohnmächtig geworden.'); P.dead = 3.2; toast(t + ' Du wachst in der Stadt wieder auf.', 3.2); }
 function revive() { if (P.car && P.car.engine > 0 && mode !== 'frei') { P.hp = 60; return; } if (P.car) { P.car.driver = null; P.car = null; cockpit.attach(null); A.silence(); $('cockpit').hidden = true; } P.pos.set(6.4, 0.2, 26); P.yaw = 0; P.pitch = 0; P.v.set(0, 0, 0); P.hp = 70; P.hunger = Math.max(P.hunger, 45); P.durst = Math.max(P.durst, 45); vm.clear(); const c = cars[0]; if (c.engine <= 0) { c.home = HOME.slice(); c.reset(); } camFov(); }
 
 // ---------- Rückmeldungen der Autos ----------
 const crashQ = { v: 0 }; let sndT = 0, thumpT = 0, scrapeV = 0;
 function wire() {
-  hooks.crash = (c, p, v, gnd) => { if (v > crashQ.v) { crashQ.v = v; crashQ.p = p.clone(); crashQ.c = c; crashQ.g = gnd; } };
+  hooks.crash = (c, p, v, gnd) => { if (!gnd) Y.treffer(c, v); if (v > crashQ.v) { crashQ.v = v; crashQ.p = p.clone(); crashQ.c = c; crashQ.g = gnd; } };
   hooks.glass = (p, v, k = 1) => { const l = p ? p.distanceTo(cam.position) : 0; A.synth('glas', k / (1 + l * 0.05)); if (p) fx.shards(p, v, 16 * k); };
   hooks.shift = c => { if (c.driver !== 'spieler') return; A.play('schalten', 1.1, 0.92 + Math.random() * 0.12); if (c.gear > 0 && c.want > c.gear && c.rpm > 5200) { A.synth('ablassen', 1); if (Math.random() < 0.5) A.play('fehlzuendung', 0.4, 0.8, 0.14); } cockpit.shift(); gangAnzeige(); };
   hooks.detach = (p, v) => { const l = p.distanceTo(cam.position); A.play(A.pick('crash', 3), 0.8 / (1 + l * 0.05), 0.7); fx.sparks(p, null, 10); };
   hooks.thump = (c, v) => { if (clock - thumpT < 0.09) return; const l = c.g.position.distanceTo(cam.position); if (l > 40) return; thumpT = clock; A.synth('daempfer', clamp(v / 4, 0.15, 1) / (1 + l * 0.12)); };
   hooks.scrape = (p, c) => { if (c.driver === 'spieler') scrapeV = 1; if (Math.random() < 0.25) fx.sparks(p, null, 2); };
-  hooks.tyre = p => { A.synth('reifen', 1 / (1 + p.distanceTo(cam.position) * 0.05)); for (let i = 0; i < 5; i++) fx.smoke(p, 0xe8e2d8, 0.7, 0.35); }; hooks.dead = c => { if (c.driver === 'spieler' && mode !== 'zeit') toast('Motorschaden. Steig mit 0 aus und nimm den Hammer.', 4); };
+  hooks.tyre = p => { A.synth('reifen', 1 / (1 + p.distanceTo(cam.position) * 0.05)); for (let i = 0; i < 5; i++) fx.smoke(p, 0xe8e2d8, 0.7, 0.35); }; hooks.dead = c => { if (c.driver === 'spieler' && mode !== 'zeit' && mode !== 'story') toast('Motorschaden. Steig mit 0 aus und nimm den Hammer.', 4); };
   phys.onBreak = (o, p, v) => { breakProp(o.prop, p, v); G.score += 15; A.play(A.pick('hammer', 4), 1, 0.5); if (o.prop.kind === 'hydrant') o.prop.water = 9; };
 }
 function crashFx() {
@@ -199,7 +206,8 @@ function rules(dt) {
   if (mode === 'frei') {
     const run = !P.car && heldFor('up') > 0.9 ? 1.7 : 1; P.hunger = Math.max(0, P.hunger - dt * 0.23 * run); P.durst = Math.max(0, P.durst - dt * 0.31 * run); if (P.hunger <= 0 || P.durst <= 0) { P.hp -= dt * 1.6; if (P.hp <= 0) die(P.hunger <= 0 ? 'Vor Hunger umgekippt.' : 'Verdurstet.'); } else if (P.hunger > 50 && P.durst > 50) P.hp = Math.min(100, P.hp + dt * 0.7);
     if ((G.next -= dt) < 0) { G.next = 38 + Math.random() * 22; if (D.crates.length < 4) { D.dropCrate(P.pos.x, P.pos.z, true); toast('Eine Kiste kommt runter. Folge dem orangen Rauch.', 4); } }
-  } else if (mode === 'zeit' && !G.over) {
+  } else if (mode === 'story') { P.hp = Math.min(100, P.hp + dt * 1.2); if (!G.over) Y.storyTick(dt); }
+  else if (mode === 'zeit' && !G.over) {
     if (G.count > 0) { const a = Math.floor(G.count); G.count -= dt; const b = Math.floor(G.count); if (a !== b || a === 3 && !G.said) { G.said = true; $('zahl').textContent = b > 0 ? b : b === 0 ? 'Los!' : ''; A.synth('signal', b === 0 ? 2 : 1); } if (G.count <= 0) { $('zahl').textContent = ''; G.said = false; } } if (G.count < 1) G.time += dt;
     v1.copy(P.pos).sub(gate.position); const y = gate.rotation.y, lz = v1.x * Math.sin(y) + v1.z * Math.cos(y), lx = v1.x * Math.cos(y) - v1.z * Math.sin(y); if (Math.abs(lz) < 3 && Math.abs(lx) < 6.5) { A.synth('signal', 1.4); if (++G.gate >= 12) { const o = store.get('zeit'), r = !o || G.time < o; if (r) store.set('zeit', +G.time.toFixed(2)); finish('Ziel', 'Deine Zeit: ' + fmt(G.time), r); gate.visible = false; } else setGate(); } if (P.car && P.car.engine <= 0 && !G.over) finish('Motorschaden', 'Das Rennen ist vorbei.', false); $('modus').textContent = fmt(G.time) + '   Tor ' + Math.min(12, G.gate + 1) + ' von 12';
   } else if (mode === 'crash' && !G.over) {
@@ -218,7 +226,7 @@ function hud(dt) {
   const l = c ? 'auto' : 'fuss'; if (l !== legend) { legend = l; const e = $('tasten'); e.textContent = ''; for (const [k, s] of LEG[l]) { const d = document.createElement('div'), b = document.createElement('kbd'); b.textContent = k; d.append(b, s); e.append(d); } e.classList.remove('leise'); clearTimeout(legT); legT = setTimeout(() => e.classList.add('leise'), 14000); }
   const w = !c && vm.tool === 'pistole'; $('muni').hidden = !w; if (w) set('muniZ', String(P.ammo)); $('kreuz').hidden = !!c || vm.busy; $('ueber').hidden = mode !== 'frei';
   // Wegweiser zur nächsten Kiste bzw. zum nächsten Tor
-  let g = null, bd = 1e9; if (mode === 'frei') for (const k of D.crates) { if (k.state === 'offen') continue; const d = k.body.pos.distanceTo(P.pos); if (d < bd) { bd = d; g = k.body.pos; } } else if (mode === 'zeit' && gate.visible) { g = gate.position; bd = g.distanceTo(P.pos); } const m = $('weg'); if (!g || bd < 3) m.hidden = true; else { m.hidden = false; v1.copy(g); v1.y += mode === 'zeit' ? 5 : 1.2; v1.project(cam); let x = v1.x, y = v1.y; if (v1.z > 1) { x = -x; y = -1; x = x < 0 ? -1 : 1; } x = clamp(x, -0.86, 0.86); y = clamp(y, -0.35, 0.74); m.style.transform = `translate(-50%,-50%) translate(${((x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${((0.5 - y * 0.5) * innerHeight).toFixed(0)}px)`; set('wegT', (mode === 'zeit' ? 'Tor ' : 'Kiste ') + Math.round(bd) + ' m'); }
+  let g = null, bd = 1e9; const zi = mode === 'story' && Y.story.ziel; if (zi) { g = zi; bd = Math.hypot(zi.x - P.pos.x, zi.z - P.pos.z); } else if (mode === 'frei') for (const k of D.crates) { if (k.state === 'offen') continue; const d = k.body.pos.distanceTo(P.pos); if (d < bd) { bd = d; g = k.body.pos; } } else if (mode === 'zeit' && gate.visible) { g = gate.position; bd = g.distanceTo(P.pos); } const m = $('weg'); if (!g || bd < 3) m.hidden = true; else { m.hidden = false; v1.copy(g); v1.y += zi ? 0.6 : mode === 'zeit' ? 5 : 1.2; v1.project(cam); let x = v1.x, y = v1.y; if (v1.z > 1) { x = -x; y = -1; x = x < 0 ? -1 : 1; } x = clamp(x, -0.68, 0.86); y = clamp(y, -0.35, 0.74); m.style.transform = `translate(-50%,-50%) translate(${((x * 0.5 + 0.5) * innerWidth).toFixed(0)}px,${((0.5 - y * 0.5) * innerHeight).toFixed(0)}px)`; set('wegT', (zi ? zi.t + ' ' : mode === 'zeit' ? 'Tor ' : 'Kiste ') + Math.round(bd) + ' m'); }
 }
 let legT, dctx; function diagram(c) { // Schadensbild von oben mit den vier Stoßdämpfern
   dctx = dctx || $('bild').getContext('2d'); const x = dctx, col = (P, m) => P.off ? null : (h => h > 0.75 ? '#f2eee6' : h > 0.4 ? '#ffcc00' : '#ff5a3c')(P.hp / m); x.clearRect(0, 0, 150, 190); const pt = c.parts, f = (k, X, Y, W, H) => { const q = col(pt[k], pt[k].max); if (q) { x.fillStyle = q; x.fillRect(X, Y, W, H); } else { x.strokeStyle = '#ff5a3c'; x.lineWidth = 2; x.strokeRect(X + 1, Y + 1, W - 2, H - 2); } };
@@ -251,14 +259,15 @@ function carFx(c, dt) {
 }
 let orbit = 2.2;
 export function tick(dt) {
-  clock += dt; const play_ = ui === 'spiel';
-  if (play_ || ui === 'menu' || ui === 'ende') { const bodies = phys.bodies.filter(b => b.car); for (const c of cars) { if (c.ai) c.ai.cam = cam.position; c.think(dt, bodies); } sim(dt); }
-  if (play_) { shake = Math.max(0, shake - dt * 2.4); if (P.car) drive(dt); else walk(dt); vm.update(dt, P.car ? 0 : Math.hypot(P.v.x, P.v.z), P.turn, axis('8', '2')); rules(dt); }
-  else if (ui === 'menu' || ui === 'lade' || ui === 'tor') { orbit += dt * 0.09; const b = cars[0].body.pos, w = innerWidth / innerHeight > 1.1 ? 1 : 0; cam.position.set(b.x + Math.cos(orbit) * 5.7, b.y + 0.55, b.z + Math.sin(orbit) * 5.7); cam.lookAt(v1.set(b.x - Math.sin(orbit) * 1.75 * w, b.y + 0.3 - (1 - w), b.z + Math.cos(orbit) * 1.75 * w)); }
+  const echt = dt; if (film.an) dt *= film.slow; clock += dt; const play_ = ui === 'spiel';
+  if (play_ || ui === 'menu' || ui === 'kapitel' || ui === 'ende') { const bodies = phys.bodies.filter(b => b.car); for (const c of cars) { if (c.ai) c.ai.cam = c.ai.v ? null : cam.position; c.think(dt, bodies); } sim(dt); }
+  if (play_ && film.an) { filmTick(echt); A.musicTick(); toastT -= echt; }
+  else if (play_) { shake = Math.max(0, shake - dt * 2.4); if (P.car) drive(dt); else walk(dt); vm.update(dt, P.car ? 0 : Math.hypot(P.v.x, P.v.z), P.turn, axis('8', '2')); rules(dt); }
+  else if (ui === 'menu' || ui === 'kapitel' || ui === 'lade' || ui === 'tor') { orbit += dt * 0.09; const b = cars[0].body.pos, w = innerWidth / innerHeight > 1.1 ? 1 : 0; cam.position.set(b.x + Math.cos(orbit) * 5.7, b.y + 0.55, b.z + Math.sin(orbit) * 5.7); cam.lookAt(v1.set(b.x - Math.sin(orbit) * 1.75 * w, b.y + 0.3 - (1 - w), b.z + Math.cos(orbit) * 1.75 * w)); }
   D.updateDrops(dt, cam.position); for (const c of cars) { c.frame(dt, cam.position); if (ui === 'spiel') carFx(c, dt); } for (const o of props) if (o.water > 0) { o.water -= dt; for (let i = 0; i < 2; i++) fx.puff(o.x, ground.height(o.x, o.z) + 0.1, o.z, (Math.random() - 0.5) * 1.6, 6.5 + Math.random() * 2, (Math.random() - 0.5) * 1.6, 1.5, 0.22, 0.4, 0xd5ecf4, 0.6, 9.8); }
-  cockpit.camPos = cam.position; cockpit.update(dt, play_ && !!P.car && P.cam === 0); syncProps(cam.position); fx.updateFx(dt); sky.position.copy(cam.position); if (play_) hud(dt);
+  cockpit.camPos = cam.position; cockpit.update(dt, play_ && !film.an && !!P.car && P.cam === 0); Y.licht(night); syncProps(cam.position); fx.updateFx(dt); sky.position.copy(cam.position); if (play_ && !film.an) hud(dt);
 }
-function render() { R.clear(); R.render(scene, cam); if (ui === 'spiel' && !P.car && !P.dead) { R.clearDepth(); R.render(vm.scene, vm.cam); } }
+function render() { R.clear(); R.render(scene, cam); if (ui === 'spiel' && !P.car && !P.dead && !film.an) { R.clearDepth(); R.render(vm.scene, vm.cam); } }
 function loop(t) { requestAnimationFrame(loop); if (document.hidden || stats.halt) { last = t; return; } const dt = Math.min(0.1, Math.max(0.001, (t - last) / 1000)); last = t; if (ui !== 'pause' && ui !== 'tor' || ui === 'tor' && !hadFs) tick(dt); render(); if (ui === 'spiel' || ui === 'menu') adapt(dt); }
 document.addEventListener('visibilitychange', () => { A.mute(document.hidden); if (document.hidden && ui === 'spiel') show('pause'); });
 
@@ -269,8 +278,13 @@ function init() {
   new Car(scene, phys, 'limousine', 0xb3191f, ...HOME); [['kombi', 0x2f5f86, -47.6, 13, 0], ['coupe', 0xf0b400, -53.6, 13, 0], ['limousine', 0xe9e6df, -38.6, 13, 0], ['coupe', 0x1d3b33, -92.3, -40, Math.PI], ['kombi', 0x7a7f84, 40, -87.7, Math.PI / 2], ['limousine', 0x26282c, 87.6, 32, Math.PI], ['coupe', 0x8c2f5b, 20, 92.3, -Math.PI / 2]].forEach(a => new Car(scene, phys, a[0], a[1], a[2], a[3], a[4]));
   [[60, 'kombi', 0xd9d2c2, 1], [190, 'limousine', 0x476a4a, 1], [300, 'coupe', 0x3a6ea5, -1]].forEach(([i, t, c, d]) => { const p = ring[i], q = ring[i + d], l = Math.hypot(q.x - p.x, q.z - p.z), k = new Car(scene, phys, t, c, p.x - (q.z - p.z) / l * 2.1, p.z + (q.x - p.x) / l * 2.1, Math.atan2(p.x - q.x, p.z - q.z)); k.ai = { i, s: i, dir: d }; k.driver = 'ki'; });
   const m = new MB(); for (const s of [-1, 1]) m.cyl(s * 6, 3, 0, 0.12, 0.12, 6, 0xe9e6df, 8); for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) m.box(-5.5 + i, 5.25 + j * 0.6, 0, 1, 0.6, 0.08, (i + j) % 2 ? 0x141414 : 0xffffff); gate = new T.Mesh(m.build(), vcMat); gate.visible = false; scene.add(gate);
+  initFilm(scene, cam); Y.initStory({ P, cars, phys, scene, vm, toast, enter: c => { enter(c, true); }, fuss: (x, z, yaw) => { if (P.car) { P.car.driver = null; P.car = null; cockpit.attach(null); } A.silence(); $('cockpit').hidden = true; P.pos.set(x, ground.height(x, z), z); P.yaw = yaw; P.pitch = 0; P.v.set(0, 0, 0); P.air = false; camFov(); },
+    film: an => { if (an) { if (P.car) { P.car.driver = null; P.car = null; cockpit.attach(null); } A.silence(); $('cockpit').hidden = true; $('meldung').classList.remove('an'); } else { P.hp = Math.max(P.hp, 80); vm.anim = null; vm.tool = 'frei'; vm.show(); P.target = null; } G.over = false; },
+    text: t => { $('modus').hidden = !t; if (t) set('modus', t); }, mess: (t, x) => { $('mess').hidden = !t; if (t) { set('messT', t); wid('messB', x * 100); $('messB').parentNode.classList.toggle('rot', x > 0.6); } }, ansage: t => { toast(t, 4.5); camFov(); }, vorbei: () => G.over, boom: o => { if (!pending.includes(o)) pending.push(o); },
+    verloren: t => { finish('Gescheitert', t, false); $('endeNeu').textContent = 'Nochmal versuchen'; $('endeNaechst').hidden = true; },
+    fertig: (k, K) => { const f = store.get('kapitel') || 1; if (k + 2 > f) store.set('kapitel', k + 2); G.fertig = true; $('mess').hidden = $('modus').hidden = true; if (k === 4) finish('Ende', 'Krall sitzt. Die Werkstatt bleibt.', false); else finish('Kapitel ' + (k + 1) + ' geschafft', K.name, false); $('endeNaechst').hidden = k === 4; $('endeNeu').textContent = 'Kapitel wiederholen'; } });
   wire(); addEventListener('resize', resize); setStufe(wahl === 'auto' ? stufe : WAHL[wahl]); camFov(); if (isTouch) { $('fern').hidden = false; document.body.classList.add('touch'); bindPad($('fern')); }
   A.preload(() => {}); $('torKnopf').disabled = false; $('torText').textContent = 'Bitte geh zuerst ins Vollbild.'; $('torKnopf').textContent = 'Vollbild an'; show('tor'); last = performance.now(); requestAnimationFrame(loop);
 }
-if (location.hash === '#test') window.__spiel = { P, G, cars, phys: () => phys, tick, render, start, show, vm: () => vm, D, stats, cam: () => cam, key: gameKey, R: () => R, props, get ring() { return ring; }, ground, pending, stufe: () => stufe, setStufe, adapt };
+if (location.hash === '#test') window.__spiel = { P, G, cars, phys: () => phys, tick, render, start, show, vm: () => vm, D, stats, cam: () => cam, key: gameKey, R: () => R, props, get ring() { return ring; }, ground, pending, Y, film, night: () => night, setTime, offen, stufe: () => stufe, setStufe, adapt };
 (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('700 20px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1500))]) : Promise.resolve()).catch(() => {}).then(() => setTimeout(init, 30));

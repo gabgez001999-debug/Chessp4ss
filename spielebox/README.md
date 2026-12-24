@@ -37,3 +37,12 @@ Statisch: `index.html` auf einem beliebigen Webserver öffnen (nicht per Doppelk
 - [three.js](https://threejs.org), MIT · Schrift Barlow Condensed, SIL OFL 1.1
 
 Die Sounds wurden gekürzt und umgewandelt. Durch sie gilt für die Weitergabe dieses Ordners die GPL (Version 2 oder neuer).
+
+## Missionen
+
+Menüpunkt 1. Fünf Kapitel, der Fortschritt liegt im Browser (`spielebox.kapitel`). In Zwischenszenen: OK springt zur nächsten Einstellung, 0 überspringt die Szene, Zurück pausiert.
+
+- `src/story.js`: Kapitel, Dialoge, spielbare Abschnitte, Gegner. Ein Abschnitt hat `start`, `tick` (true = geschafft) und `aus` (Text = gescheitert).
+- `src/cutscene.js`: Filmregie. Eine Einstellung hat `cam`, `sagt` oder `t` (Dauer), dazu wahlweise `tu`, `lauf`, `slow`, `titel`, `ab`.
+- `src/people.js`: Figuren mit Posen, Gang, Mimik und Lippenbewegung.
+- Musik und Klingeln erzeugt `src/audio.js` live. Die Stimmen kommen aus der Sprachausgabe des Geräts, ohne deutsche Stimme gibt es Gemurmel und Untertitel.

@@ -99,3 +99,36 @@ export function horn(on) {
   if (!on && hornO) { hornO.forEach(o => o.stop()); hornO = null; }
 }
 export function silence() { for (const k in loops) loops[k].set(0, 1); horn(false); }
+
+// ---------- Musik: kleine Komposition je Stimmung, live erzeugt ----------
+const N = n => 440 * Math.pow(2, (n - 69) / 12);
+const MOODS = {
+  ruhig: { bpm: 76, ch: [[45, 57, 60, 64], [41, 53, 57, 60], [48, 55, 60, 64], [43, 55, 59, 62]], pad: 0.05, arp: 0.035 },
+  spannung: { bpm: 92, ch: [[38, 50, 53, 57], [38, 50, 53, 58], [36, 48, 51, 55], [37, 49, 52, 58]], pad: 0.045, puls: 0.13, tick: 0.03 },
+  action: { bpm: 142, ch: [[40, 52, 55, 59], [40, 52, 55, 59], [43, 50, 55, 58], [38, 50, 54, 57]], puls: 0.15, kick: 0.5, snare: 0.22, tick: 0.05, pad: 0.025 },
+  sieg: { bpm: 84, ch: [[43, 55, 59, 62], [48, 55, 60, 64], [40, 55, 59, 64], [50, 57, 62, 66]], pad: 0.06, arp: 0.045, kick: 0.2 },
+};
+let mood = null, step = 0, nextT = 0, bus;
+export function music(m) { if (m === mood) return; mood = m; step = 0; nextT = 0; if (bus && ctx) { const o = bus; o.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => o.disconnect(), 2500); bus = null; } }
+export function musicTick() {
+  if (!ctx || !mood || ctx.state !== 'running') return; const M = MOODS[mood], s = 60 / M.bpm / 4; if (!bus) { bus = ctx.createGain(); bus.gain.value = 0; bus.gain.setTargetAtTime(0.8, ctx.currentTime, 0.7); bus.connect(master); } if (nextT < ctx.currentTime) nextT = ctx.currentTime + 0.06;
+  const o = (t, d, f, v, type, cut) => { const q = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createBiquadFilter(); q.type = type; q.frequency.value = f; l.type = 'lowpass'; l.frequency.value = cut; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + Math.min(0.5, d * 0.25)); g.gain.linearRampToValueAtTime(0.0001, t + d); q.connect(l); l.connect(g); g.connect(bus); q.start(t); q.stop(t + d + 0.02); };
+  const ns = (t, d, f, v, type) => { const q = ctx.createBufferSource(), g = ctx.createGain(), l = ctx.createBiquadFilter(); q.buffer = noiseBuf; l.type = type; l.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); q.connect(l); l.connect(g); g.connect(bus); q.start(t, Math.random() * 0.5); q.stop(t + d); };
+  while (nextT < ctx.currentTime + 0.35) {
+    const t = nextT, i = step % 16, c = M.ch[Math.floor(step / 16) % 4]; if (M.pad && i === 0) for (const n of c.slice(1)) { o(t, s * 17, N(n) * 1.003, M.pad, 'sawtooth', 700); o(t, s * 17, N(n) * 0.997, M.pad, 'triangle', 1500); } if (M.arp && i % 2 === 0) o(t, s * 3, N(c[1 + (step / 2 * 2 + (step >> 3)) % 3 | 0] + 12), M.arp, 'triangle', 2600);
+    if (M.puls && (mood === 'action' ? i % 2 === 0 : i % 4 === 0 || i === 14)) o(t, s * 1.7, N(c[0] + (i === 14 ? 1 : i === 6 ? 12 : 0)), M.puls, 'sawtooth', 420); if (M.kick && i % (mood === 'sieg' ? 8 : 4) === 0) { const q = ctx.createOscillator(), g = ctx.createGain(); q.frequency.setValueAtTime(130, t); q.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(M.kick, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2); q.connect(g); g.connect(bus); q.start(t); q.stop(t + 0.21); } if (M.snare && i % 8 === 4) ns(t, 0.16, 1800, M.snare, 'highpass'); if (M.tick && i % 2 === 0) ns(t, 0.035, 7500, M.tick, 'highpass'); step++; nextT += s;
+  }
+}
+Object.assign(S, {
+  klingel(v) { for (const d of [0, 0.4]) for (let i = 0; i < 6; i++) tone(ctx.currentTime + d + i * 0.045, 0.045, i % 2 ? 1320 : 1050, 0.13 * v, 'square'); }, piep(v) { tone(ctx.currentTime, 0.07, 1900, 0.13 * v, 'square'); }, sirene(v) { for (let i = 0; i < 6; i++) tone(ctx.currentTime + i * 0.55, 0.53, i % 2 ? 585 : 440, 0.09 * v, 'sawtooth'); },
+  schlag(v) { tone(ctx.currentTime, 1.5, 62, 0.9 * v, 'sine', 28); noise(ctx.currentTime, 0.8, 130, 0.7, 0.8 * v, 'lowpass'); },
+});
+// ---------- Stimmen: Sprachausgabe des Geräts, sonst Gemurmel ----------
+const synthV = window.speechSynthesis; let voice = null, talking = null;
+const findVoice = () => { try { const l = synthV.getVoices(); voice = l.filter(v => /^de/i.test(v.lang))[0] || null; } catch (e) { voice = null; } }; if (synthV) { findVoice(); if (synthV.addEventListener) synthV.addEventListener('voiceschanged', findVoice); }
+export function speak(text, L) {
+  hush(); if (!ctx) return; if (voice) { try { const u = new SpeechSynthesisUtterance(text); u.voice = voice; u.lang = voice.lang; u.pitch = L.pitch; u.rate = L.rate; u.volume = 1; talking = { u, t: performance.now() }; const me = talking; u.onend = u.onerror = () => { if (talking === me) talking = null; }; synthV.speak(u); return; } catch (e) { talking = null; } }
+  const n = Math.min(26, text.split(/[aeiouäöüy]+/i).length), b = L.pitch < 0.8 ? 92 : L.pitch > 1.2 ? 205 : 135; for (let i = 0; i < n; i++) { const t = ctx.currentTime + 0.1 + i * 0.145 / L.rate; tone(t, 0.12, b * (0.9 + Math.random() * 0.35), 0.075, 'sawtooth', b * 0.85); noise(t, 0.05, 1500 + Math.random() * 900, 3, 0.05); }
+}
+export const speaking = () => !!talking && performance.now() - talking.t < 12000;
+export function hush() { talking = null; if (synthV) try { synthV.cancel(); } catch (e) { /* egal */ } }
