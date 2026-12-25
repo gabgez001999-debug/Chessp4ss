@@ -1,0 +1,3 @@
+// placeholder until the story is written
+import { ground, warp } from '../world/layout.js';
+export class Missions { constructor(g) { this.g = g; g.missions = this; } async begin(a) { const g = this.g, [x, z] = warp(30, 104); g.player.place(x, ground(x, z), z, 1.6); g.control.lock = false; g.control.piv.copy(g.player.pos); g.control.yaw = 1.6; g.police.on = true; g.hud.fade(0, .6); g.hud.obj('Fahr zu <b>Zoes Garage</b>'); const [a1, b1] = warp(320, -200); g.hud.way({ x: a1, z: b1 }); g.hud.blip('goal', { x: a1, z: b1, c: '#ffb347', t: 'Z', edge: true }); } update() { } stop() { } redo() { } use() { } }

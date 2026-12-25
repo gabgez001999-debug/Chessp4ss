@@ -1,0 +1,48 @@
+// San Corvo: load, title, play, pause, save.
+import { Game } from './game/game.js';
+import { Input } from './game/input.js';
+import { Control } from './game/player.js';
+import { Traffic } from './game/traffic.js';
+import { Folk } from './game/npc.js';
+import { Police } from './game/police.js';
+import { Pickups } from './game/pickups.js';
+import { Missions } from './game/missions.js';
+import { Cine, drone } from './cine/cine.js';
+import { Hud } from './ui/hud.js';
+import { Touch } from './ui/touch.js';
+import { Menu } from './ui/menu.js';
+import { progress } from './core/assets.js';
+import { ground, warp } from './world/layout.js';
+import { clamp } from './core/m.js';
+const KEY = 'sancorvo1', app = document.getElementById('app'), cv = document.getElementById('cv'), load = document.getElementById('load');
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } }, write = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { } };
+const coarse = matchMedia('(pointer: coarse)').matches, phone = coarse && Math.min(screen.width, screen.height) < 700;
+function guess() { try { const c = document.createElement('canvas').getContext('webgl2'), e = c.getExtension('WEBGL_debug_renderer_info'), r = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; c.getExtension('WEBGL_lose_context')?.loseContext(); if (/swiftshader|llvmpipe|software|basic render/i.test(r)) return 'low'; if (!coarse && /nvidia|radeon|geforce|rtx|gtx|apple m|arc/i.test(r)) return 'high'; } catch { } return 'mid'; }
+const DEF = { q: '', all: 1, music: .8, voice: 1, sfx: 1, sens: 1, inv: 1, subs: 1, steer: 'arrows', rot: 0 };
+export async function start(hot = {}) {
+  const st = hot?.v ? hot : read() || {}, set = { ...DEF, ...st.set }; if (!set.q) set.q = guess(); const q = new URLSearchParams(location.search); if (q.get('q')) set.q = q.get('q'); const g = window.game = new Game(cv, { quality: set.q, dpr: q.get('dpr') ? +q.get('dpr') : 0 });
+  const bar = document.getElementById('lb'), txt = document.getElementById('lt'), T = 78; progress.onchange = p => { const k = clamp(p.done / Math.max(T, p.total)); bar.style.transform = `scaleX(${k})`; txt.textContent = Math.round(k * 100) + ' %'; };
+  const fit = () => { const W = innerWidth, H = innerHeight, rot = !!set.rot && coarse && W < H; app.rot = rot; app.classList.toggle('rot', rot); const w = rot ? H : W, h = rot ? W : H; app.classList.toggle('tall', h > w * 1.05); if (g.pipe) g.resize(w, h); }; addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 250)); fit();
+  try { await g.load(); } catch (e) { console.error(e); txt.textContent = 'Laden fehlgeschlagen. Prüfe die Verbindung und lade die Seite neu.'; load.classList.add('err'); throw e; }
+  const hud = new Hud(g, app); hud.build(); g.input = new Input(cv, g); const touch = new Touch(g, app), cine = new Cine(g, app), me = await g.person('milo', { hero: true, x: 0, y: 5, z: 80, name: 'Milo' }); me.friend = true; const ctl = new Control(g, me); g.control = ctl; new Traffic(g); new Folk(g); new Police(g); new Pickups(g); g.systems.push(g.traffic, g.folk, g.police, g.pickups); const mis = new Missions(g);
+  const S = g.stats = { cash: 0, m: 0, packs: [], radio: 0, ...st.stats }; let started = !!st.stats; g.playing = false;
+  const A = {
+    set, saved: () => started && (S.m > 0 || S.free), opt(k, v) { set[k] = v; const a = g.audio.vol; if (['all', 'music', 'voice', 'sfx'].includes(k)) a[k] = v; else if (k === 'q') g.preset(v); else if (k === 'sens') g.input.sens = v; else if (k === 'inv') g.input.inv = v; else if (k === 'subs') hud.subs = !!v; else if (k === 'steer') touch.steerBy = v; else if (k === 'rot') { fit(); } save(); },
+    full() { try { document.fullscreenElement ? document.exitFullscreen() : app.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); } catch { } }, way(p) { ctl.way = p; hud.way(p || mis.goalP, p ? '#d78bff' : undefined); },
+    resume() { menu.hide(); g.paused = false; g.audio.pause(false); g.input.flush(); if (g.input.mode === 'keys') g.input.lock(); g.playing = true; }, pause(p = 'pause') { if (!g.playing || g.paused) return; g.paused = true; g.input.unlock(); touch.update(0); menu.show(p); },
+    async go(a) {
+      if (a === 'redo') { this.resume(); mis.redo(); return; } if (a === 'quit') { g.paused = false; g.audio.pause(false); menu.hide(); mis.stop(); save(); title(); return; }
+      if (a === 'new' || a === 'free' || a === 'cont') { menu.hide(); if (g.input.mode === 'keys') g.input.lock(); hud.fade(1, .5, async () => { dr = null; if (a === 'new') { S.m = 0; S.cash = 0; S.packs = []; S.free = false; ctl.guns = { fist: 0 }; ctl.cur = 'fist'; } if (a === 'free') S.free = true; started = true; g.clock = 1 / 60 * 1; g.holdTime = false; hud.show = true; g.playing = true; g.audio.score(null); await mis.begin(a); save(); }); }
+    },
+  };
+  const save = g.save = () => { const o = { v: 1, set, stats: { ...S, guns: ctl.guns, cur: ctl.cur } }; write(o); return o; }; if (S.guns) { ctl.guns = { fist: 0, ...S.guns }; ctl.equip(S.cur in ctl.guns ? S.cur : 'fist'); } for (const k of ['all', 'music', 'voice', 'sfx']) g.audio.vol[k] = set[k]; g.input.sens = set.sens; g.input.inv = set.inv; hud.subs = !!set.subs; touch.steerBy = set.steer; g.audio.st = S.radio ?? 0; g.input.onMode = m => { app.classList.toggle('touch', m === 'touch'); hud.last = {}; if (hud.objS) hud.obj(hud.objS); }; g.input.onMode(g.input.mode);
+  const menu = new Menu(g, app, A); let dr = null; g.app = A;
+  function title() { g.playing = false; hud.show = false; hud.obj(''); hud.tip(''); hud.bar(''); g.input.unlock(); g.hour = 18.1; g.holdTime = true; g.rain = g.rainT = 0; dr = drone(g); ctl.lock = true; g.police.reset(); g.police.on = false; const [x, z] = warp(-30, 110); if (me.inCar) me.leave(true); me.place(x, ground(x, z), z, 0); me.want.speed = 0; menu.show('title'); g.audio.score('title', { fade: 2 }); }
+  if (window.claude?.hot?.snapshot) window.claude.hot.snapshot(save);
+  g.pickups.parcels(S.packs); title(); hud.f.v = 1; hud.fade(0, 1.4); load.classList.add('off'); setTimeout(() => load.remove(), 900);
+  let last = 0; const loop = t => { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; tick(dt); };
+  const tick = g.tick = (dt, draw = true) => { menu.pad(); if (g.playing && !g.paused && !menu.open && (g.input.hit.pause || g.input.q.has('pause')) && !cine.on) { g.input.q.delete('pause'); A.pause(); } if (g.playing && !g.paused && g.input.hit.map && !cine.on) A.pause('map'); if (dr) { cine.on = false; } g.dr = dr; g.update(dt); if (dr) { dr.step(dt); g.finishCamera(dt); } touch.update(dt); if (draw && (!g.paused || g.frame % 6 === 0 || draw === 2)) g.render(dt); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); g.audio.pause(true); if (g.playing && !cine.on) A.pause(); } else if (!g.paused || cine.on) g.audio.pause(false); }); addEventListener('pagehide', save); addEventListener('pointerdown', () => { g.audio.unlock(); g.audio.pause(false); }, true);
+  if (!q.has('manual')) requestAnimationFrame(loop); window.READY = 1;
+}
+const H = window.claude?.hot; if (H?.ready) H.ready(start); else start(H?.data ?? {});
