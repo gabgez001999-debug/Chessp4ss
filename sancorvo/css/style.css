@@ -200,7 +200,10 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .leg{position:absolute;right:calc(var(--sr) + 18px);top:calc(var(--st) + 14px);display:flex;flex-direction:column;gap:5px;padding:9px 13px;background:rgba(13,20,32,.8);border-radius:8px;pointer-events:none;font-size:18px}
 .leg span::before{content:'';display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);margin-right:8px}
 .hint{position:absolute;left:calc(var(--sl) + 24px);top:calc(var(--st) + 14px);max-width:min(300px,52%);font-size:18px;pointer-events:none;text-shadow:0 1px 3px #05080d}
-.shop .row button{padding:7px 14px 8px;border-radius:6px;background:var(--amber);color:var(--ink);font-weight:700}
+.sum{font-size:22px;margin:-1.2vmin 0 2vmin}.sum b{color:var(--amber)}
+.row small{display:block;font-size:16px;color:#b4bcc7;margin-top:-1px}
+.shop .row{min-height:58px}
+.shop .row button{min-width:92px;padding:7px 14px 8px;border-radius:6px;background:var(--amber);color:var(--ink);font-weight:700}
 .shop .row button:disabled{background:rgba(246,241,231,.14);color:#98a2ae}
 .tall .page{justify-content:flex-end;padding-left:calc(var(--sl) + 26px);padding-bottom:calc(var(--sb) + 40px)}
 .tall #menu.on{background:linear-gradient(0deg,rgba(9,13,21,.88),rgba(9,13,21,.55) 52%,rgba(9,13,21,.1))}

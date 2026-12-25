@@ -13,9 +13,9 @@ const xyz = p => [p.x, p.y, p.z];
 /** a point in a car's own frame that rides along */
 export const on = (k, x, y, z) => () => k.toWorld(x, y, z, {});
 /** keep a car on a line at a wanted speed, wheels doing the work */
-export function rail(c, k, x0, z0, yaw, v) {
+export function rail(c, k, x0, z0, yaw, v, o = {}) {
   const R = { v, on: true, k }; k.ai = { cine: 1 }; k.hand = 0; const sx = Math.cos(yaw), sz = -Math.sin(yaw); c.each((dt, s) => {
-    if (!R.on || k.dead) return false; const g = c.g, h = Math.atan2(k.fwd.x, k.fwd.z), e = (k.p.x - x0) * sx + (k.p.z - z0) * sz, vv = typeof R.v === 'function' ? R.v() : R.v; k.aim = clamp(wrap(yaw - h) * 1.5 - e * .10, -.35, .35); const d = vv - k.vf; k.throttle = clamp(d * .4 + .25); k.brake = d < -3 ? clamp(-d * .15) : 0; if (k.w.filter(w => w.on).length > 2 && s > 0) { const f = clamp(d * 3, -12, 14) * k.s.m * s; k.b.applyImpulse({ x: k.fwd.x * f, y: 0, z: k.fwd.z * f }, true); }
+    if (!R.on || k.dead) return false; const g = c.g, h = Math.atan2(k.fwd.x, k.fwd.z), e = (k.p.x - x0) * sx + (k.p.z - z0) * sz, vv = typeof R.v === 'function' ? R.v() : R.v; k.aim = clamp(wrap(yaw - h) * 1.5 - e * .10, -.35, .35); const d = vv - k.vf; k.throttle = Math.min(o.thr ?? 1, clamp(d * .4 + .25)); k.brake = d < -3 ? clamp(-d * .15) : 0; if (k.w.filter(w => w.on).length > 2 && s > 0) { const f = clamp(d * 3, -12, 14) * k.s.m * s; k.b.applyImpulse({ x: k.fwd.x * f, y: 0, z: k.fwd.z * f }, true); if (o.glue) { const w = k.b.angvel(), lat = k.v.x * sx + k.v.z * sz, f2 = clamp((-e * 2.5 - lat) * 7, -14, 14) * k.s.m * s; k.b.setAngvel({ x: w.x, y: lerp(w.y, clamp(wrap(yaw - h) * 5, -2, 2), Math.min(1, s * 12)), z: w.z }, true); k.b.applyImpulse({ x: sx * f2, y: 0, z: sz * f2 }, true); } }
   }); return R;
 }
 export function hold(k) { k.ai = null; k.aim = null; k.steer = 0; k.throttle = 0; k.brake = 0; k.hand = 1; }

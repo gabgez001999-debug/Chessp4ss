@@ -31,7 +31,7 @@ export async function start(hot = {}) {
     full() { try { document.fullscreenElement ? document.exitFullscreen() : app.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); } catch { } }, way(p) { ctl.way = p; hud.way(p || mis.goalP, p ? '#d78bff' : undefined); },
     resume() { menu.hide(); g.paused = false; g.audio.pause(false); g.input.flush(); if (g.input.mode === 'keys') g.input.lock(); g.playing = true; }, pause(p = 'pause') { if (!g.playing || g.paused) return; g.paused = true; g.input.unlock(); touch.update(0); menu.show(p); },
     async go(a) {
-      if (a === 'redo') { this.resume(); mis.redo(); return; } if (a === 'quit') { g.paused = false; g.audio.pause(false); menu.hide(); mis.stop(); save(); title(); return; }
+      if (a === 'redo' || a === 'abort') { this.resume(); mis[a](); return; } if (a === 'quit') { g.paused = false; g.audio.pause(false); menu.hide(); mis.stop(); save(); title(); return; }
       if (a === 'new' || a === 'free' || a === 'cont') { menu.hide(); if (g.input.mode === 'keys') g.input.lock(); hud.fade(1, .5, async () => { dr = null; if (a === 'new') { S.m = 0; S.cash = 0; S.packs = []; S.free = false; ctl.guns = { fist: 0 }; ctl.cur = 'fist'; } if (a === 'free') S.free = true; started = true; g.clock = 1 / 60 * 1; g.holdTime = false; hud.show = true; g.playing = true; g.audio.score(null); await mis.begin(a); save(); }); }
     },
   };

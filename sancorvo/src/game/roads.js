@@ -45,6 +45,12 @@ export class Path {
 }
 /** a fixed line of world points with the same interface */
 export class Line { constructor(pts, loop) { this.p = []; this.stops = []; this.turns = []; this.len = 0; this.loop = loop; for (const [x, z] of pts) { const n = this.p.length; if (n) this.len += Math.hypot(x - this.p[n - 1].x, z - this.p[n - 1].z); this.p.push({ x, z, s: this.len }); } } extend() { return false; } }
+/** a drivable line through town points [u, v, corner radius], with the corners rounded */
+export function track(uv, step = 6) {
+  const o = [], add = (u, v) => o.push(warp(u, v)), run = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let i = 1; i <= n; i++) add(lerp(a[0], b[0], i / n), lerp(a[1], b[1], i / n)); }; let c = uv[0]; add(c[0], c[1]);
+  for (let i = 1; i < uv.length - 1; i++) { const p = uv[i], q = uv[i + 1], a = uv[i - 1], la = Math.hypot(p[0] - a[0], p[1] - a[1]), lb = Math.hypot(q[0] - p[0], q[1] - p[1]), r = Math.min(p[2] ?? 11, la / 2, lb / 2), s = [p[0] + (a[0] - p[0]) / la * r, p[1] + (a[1] - p[1]) / la * r], e = [p[0] + (q[0] - p[0]) / lb * r, p[1] + (q[1] - p[1]) / lb * r]; run(c, s); for (let k = 1; k <= 7; k++) { const t = k / 7, w = 1 - t; add(w * w * s[0] + 2 * w * t * p[0] + t * t * e[0], w * w * s[1] + 2 * w * t * p[1] + t * t * e[1]); } c = e; }
+  run(c, uv[uv.length - 1]); return new Line(o);
+}
 Line.prototype.at = Path.prototype.at; Line.prototype.track = function (s, x, z) { const p = this.p; let i = Math.max(0, (this.hint || 0) - 2), best = 1e9, r = s, bi = i; for (let n = 0; n < 12 && i < p.length - 1; n++, i++) { const a = p[i], b = p[i + 1], dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / L2), d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t); if (d < best) { best = d; r = a.s + t * Math.sqrt(L2); bi = i; } } this.off = best; this.hint = bi; return r; };
 
 // ---------------------------------------------------------------- parking bays
@@ -57,8 +63,13 @@ export function baysNear(x, z, r, f) { const a0 = Math.floor((x - r) / 40), a1 =
 
 // ---------------------------------------------------------------- routes
 const HILL = [nid(2, 6), nid(6, 6)], hillL = hillRoad.reduce((a, p, i) => i ? a + Math.hypot(p.u - hillRoad[i - 1].u, p.v - hillRoad[i - 1].v) : 0, 0);
+// the harbour has no streets, only a road that leads there and room to drive: points to pass through
+const QUAY = [warp(420, 97), warp(474, 98), warp(577, 177)], SEAM = warp(409, 96), quay = (x, z) => { const [u, v] = unwarp(x, z); return u < 424 ? 0 : v > 184 ? 3 : u < 476 ? 1 : 2; };   // street, land bridge, yard, Pier 9
 /** shortest way between two world points along the streets: [[x,z],...] */
 export function route(ax, az, bx, bz) {
+  const a = quay(ax, az), b = quay(bx, bz), via = a < b ? QUAY.slice(a, b) : QUAY.slice(b, a).reverse(); if (!a && !b) return streets(ax, az, bx, bz); return [...a ? [[ax, az]] : streets(ax, az, ...SEAM), ...via, ...b ? [[bx, bz]] : streets(...SEAM, bx, bz)];
+}
+function streets(ax, az, bx, bz) {
   const A = nearest(ax, az), B = nearest(bx, bz); if (!A || !B) return [[ax, az], [bx, bz]]; const pt = (q) => warp(...lanePt(q.e, 0, q.s)); if (A.e === B.e) return [[ax, az], pt(A), ...span(A.e, A.s, B.s), pt(B), [bx, bz]]; const N = NA * NS, D = new Float32Array(N).fill(1e9), P = new Int16Array(N).fill(-1), done = new Uint8Array(N); const ends = q => [[nid(q.e.i, q.e.j), q.s], [nid(...q.e.to), q.e.L - q.s]]; for (const [n, d] of ends(A)) D[n] = d + 6;
   const T = new Map(ends(B).map(([n, d]) => [n, d])); for (let c = 0; c < N; c++) { let b = -1; for (let n = 0; n < N; n++) if (!done[n] && D[n] < 1e8 && (b < 0 || D[n] < D[b])) b = n; if (b < 0) break; done[b] = 1; const i = b % NA, j = b / NA | 0; for (let d = 0; d < 4; d++) { const e = edge(i, j, d); if (!e) continue; const n = nid(...e.to), w = D[b] + e.L + 14; if (w < D[n]) { D[n] = w; P[n] = b; } } if (b === HILL[0] || b === HILL[1]) { const n = b === HILL[0] ? HILL[1] : HILL[0], w = D[b] + hillL; if (w < D[n]) { D[n] = w; P[n] = b; } } }
   let best = -1, bd = 1e9; for (const [n, d] of T) if (D[n] + d < bd) { bd = D[n] + d; best = n; } const seq = []; for (let n = best; n >= 0; n = P[n]) seq.unshift(n); const o = [[ax, az], pt(A)]; const f = seq[0], fs = nid(A.e.i, A.e.j) === f ? 0 : A.e.L; o.push(...span(A.e, A.s, fs)); seq.forEach((n, k) => { o.push(nodeW(n % NA, n / NA | 0)); const m = seq[k + 1]; if (m === undefined) return; if (HILL.includes(n) && HILL.includes(m)) { const L = n === HILL[0] ? hillRoad : [...hillRoad].reverse(); for (let q = 3; q < L.length - 3; q += 3) o.push(warp(L[q].u, L[q].v)); return; } const i = n % NA, j = n / NA | 0; for (let d = 0; d < 4; d++) { const e = edge(i, j, d); if (e && nid(...e.to) === m) o.push(...span(e, 0, e.L)); } }); const l = best, ls = nid(B.e.i, B.e.j) === l ? 0 : B.e.L; o.push(...span(B.e, ls, B.s), pt(B), [bx, bz]); return o;

@@ -81,7 +81,7 @@ export class Game {
   sfx(name, p, vol = 1, rate = 1, ref = 5, delay = 0) { return this.audio?.play(name, { p: p && { x: p.x, y: p.y, z: p.z }, vol, rate, ref, delay }); }
   shake(k, p, radius = 30) { if (p) k *= clamp(1.2 - Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.y, p.z - this.cam.position.z) / radius); this.trauma = clamp(Math.max(this.trauma, this.trauma * .6 + k)); }
   hitStop(t) { this.stopT = Math.max(this.stopT, t); }
-  onStep(p, s, sp) { if (p.cd > 16 && p !== this.player) return; const wet = p.sub > .03; const su = surface(p.pos.x, p.pos.z, p.stand && p.stand !== 'ground' && p.surf ? { mat: p.surf } : null), k = wet ? 'st_water' : 'st_' + (su === 'asphalt' ? 'stone' : su === 'leaf' ? 'grass' : su); this.sfx(k, p.pos, clamp(.14 + sp * .07) * (p === this.player ? 1 : .6), 1, 3); if (wet) this.fx.splash({ x: p.pos.x, y: Math.max(0, p.pos.y), z: p.pos.z }, .6, .35); else if (su === 'sand' && sp > 3 || su === 'grass' && sp > 5) this.fx.dust(p.pos, { x: 0, y: .5, z: 0 }, .22, su); if (this.rain > .4 && !wet && su !== 'sand') this.sfx('st_water', p.pos, .12, 1.3, 3); }
+  onStep(p, s, sp) { if (p.cd > 16 && p !== this.player) return; const wet = p.sub > .03; const su = surface(p.pos.x, p.pos.z, p.footing && p.footing !== 'ground' && p.surf ? { mat: p.surf } : null), k = wet ? 'st_water' : 'st_' + (su === 'asphalt' ? 'stone' : su === 'leaf' ? 'grass' : su); this.sfx(k, p.pos, clamp(.14 + sp * .07) * (p === this.player ? 1 : .6), 1, 3); if (wet) this.fx.splash({ x: p.pos.x, y: Math.max(0, p.pos.y), z: p.pos.z }, .6, .35); else if (su === 'sand' && sp > 3 || su === 'grass' && sp > 5) this.fx.dust(p.pos, { x: 0, y: .5, z: 0 }, .22, su); if (this.rain > .4 && !wet && su !== 'sand') this.sfx('st_water', p.pos, .12, 1.3, 3); }
   onLand(p, sp) { this.sfx(sp > 6 ? 'fall' : 'st_stone', p.pos, clamp(sp / 9), 1, 4); if (sp > 4) this.fx.dust(p.pos, { x: 0, y: .4, z: 0 }, .4, 'stone'); if (p === this.player && sp > 5) this.shake(.18 + sp * .02); }
   onJump(p) { this.sfx('cloth', p.pos, .4); }
   onClimb(p) { this.sfx('cloth', p.pos, .5); this.sfx('swing', p.pos, .3, .8); }
@@ -102,7 +102,7 @@ export class Game {
   onJack(p, o, car) { this.bark(o, 'car'); for (const s of this.systems) s.onJack?.(p, o, car); }
   onEngine(car, on) { if (on) this.sfx('ignition', car.p, .7); }
   onEntered(p, car) { for (const s of this.systems) s.onEntered?.(p, car); this.missions?.onEntered?.(p, car); if (p === this.player) this.hud?.carName(car); }
-  onLeft(p, car) { this.missions?.onLeft?.(p, car); }
+  onLeft(p, car) { for (const s of this.systems) s.onLeft?.(p, car); this.missions?.onLeft?.(p, car); }
   onEject(p, car) { this.sfx('glass', p.pos, 1); this.shake(.5); }
   /** a parked thing lost its footing */
   broke(it, to, by) { const p = { x: it.x, y: it.y + .4, z: it.z }, m = HIT[it.type][3]; this.sfx(/tree|palm|pine|crate|bench|pallet|lounger/.test(it.type) ? 'crash_m' : m > 40 ? 'metal' : 'crash_s', p, clamp(.3 + to * .03), 1, 7); this.fx.debris?.(p, 5, /tree|palm|bush/.test(it.type) ? 0x4c6a2a : 0x8a8a88, 3, .07); if (it.type === 'hydrant') this.leak(it); if (it.type === 'lamp' || it.type === 'signal' || it.type === 'globe') this.fx.sparks({ x: it.x, y: it.y + 3, z: it.z }, { x: 0, y: 1, z: 0 }, 14, 3); if (by?.driver === this.player) this.shake(clamp(m * .0016, .05, .35)); }
@@ -119,7 +119,7 @@ export class Game {
   }
   // ---------------------------------------------------------------- voices from the street
   bark(p, kind, force) {
-    if (!this.audio || p.dead && kind !== 'hurt' || this.cine?.on && !p.star || p.cd > 26) return; if (p === this.player) { if (kind === 'hurt') this.audio.say('mi_h' + (1 + (rnd() * 3 | 0)), p, { sub: 0, main: 0 }); return; } if (this.t - (this.barkT || -9) < (force ? .5 : 2.2) || p.voiceL) return; if (p.role === 'cop') { this.barkT = this.t; this.audio.say('cop' + (1 + (rnd() * 8 | 0)), p, { sub: 0, main: 0 }); return; } if (p.role === 'goon') { this.barkT = this.t; this.audio.say('go_' + (1 + (rnd() * 3 | 0)), p, { sub: 0, main: 0 }); return; }
+    if (!this.audio || p.dead && kind !== 'hurt' || this.cine?.on && !p.star || p.cd > 26) return; if (p === this.player) { if (kind === 'hurt') this.audio.say('mi_h' + (1 + (rnd() * 3 | 0)), p, { sub: 0, main: 0 }); return; } if (this.t - (this.barkT || -9) < (force ? .5 : 2.2) || p.voiceL) return; if (p.role === 'cop') { this.barkT = this.t; this.audio.say('cop' + (1 + (rnd() * 6 | 0)), p, { sub: 0, main: 0 }); return; } if (p.hero) { if (p.name === 'Zoe' && kind === 'hurt') this.audio.say('zo_h1', p, { sub: 0, main: 0 }); return; } if (p.role === 'goon') { this.barkT = this.t; this.audio.say('go_' + (1 + (rnd() * 3 | 0)), p, { sub: 0, main: 0 }); return; }
     const K = { pushed: 'push', scared: 'help', car: 'car', road: 'road', chat: 'chat', hurt: 'hurt' }[kind] || kind, L = []; for (let n = 1; n < 5; n++) for (const v of p.voice ? ['b', 'a'] : ['a', 'b']) { const id = `${K}${n}_${p.female ? 'f' : 'm'}_${v}`; if (this.audio.lines[id]) { L.push(id); break; } } if (!L.length) return; this.barkT = this.t; this.audio.say(L[rnd() * L.length | 0], p, { sub: 0, main: 0 });
   }
   /** engines, tyres, sirens, horns: loops that follow their cars */
