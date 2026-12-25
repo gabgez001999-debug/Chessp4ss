@@ -104,7 +104,7 @@ export class Animator {
   add(b, x, y, z, a) { const o = this.i(b) * 4, l = this.rig.lq; qAxis(Q, 0, x, y, z, a); qMul(Q, 4, Q, 0, l, o); l[o] = Q[4]; l[o + 1] = Q[5]; l[o + 2] = Q[6]; l[o + 3] = Q[7]; }
   procedural(dt) {
     const t = this.time, br = Math.sin(t * (1.6 + this.breath * .5)) * .012 * this.breath; this.add('chest', 1, 0, 0, -br); this.add('clavL', 0, 0, 1, br * 1.2); this.add('clavR', 0, 0, 1, -br * 1.2); this.add('neck1', 1, 0, 0, br * .7);
-    if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF);
+    if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
     const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { fl.v[i] += (-fl.x[i] * 210 - fl.v[i] * 17) * dt; fl.x[i] += fl.v[i] * dt; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
     if (this.legYaw) { this.add('hips', 0, 1, 0, this.legYaw); this.add('spine1', 0, 1, 0, -this.legYaw * .5); this.add('spine2', 0, 1, 0, -this.legYaw * .5); }
     if (this.crouch > .001) { this.rig.root[1] -= this.crouch * .42 * this.k; this.add('spine1', 1, 0, 0, this.crouch * .35); this.add('chest', 1, 0, 0, this.crouch * .15); }
