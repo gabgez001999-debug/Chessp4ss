@@ -91,7 +91,7 @@ PICKUP = dict(SUV, L=5.40, W=1.99, H=1.84, fa=1.76, ra=-1.60, r=.39, tw=.265, nf
     gh=dict(zf0=1.36, zr0=-.72, zf1=.66, zr1=-.60, wb=.86, wt=.685, n=7.5, yt=1.79, crown=.045, bulge=.02),
     win=[[(1.08, 1.22), (.56, 1.715), (.24, 1.73), (.24, 1.205)], [(.16, 1.205), (.16, 1.73), (-.50, 1.72), (-.56, 1.205)]], ws=[(-.78, 1.215), (-.61, 1.735), (.61, 1.735), (.78, 1.215)], rw=[(-.64, 1.25), (-.57, 1.67), (.57, 1.67), (.64, 1.25)],
     doors=[[(1.24, .43), (1.26, .85), (1.24, 1.10), (1.14, 1.20), (.60, 1.755), (.20, 1.77), (.20, .42), (1.18, .42)], [(.20, .42), (.20, 1.77), (-.55, 1.76), (-.61, 1.17), (-.62, .42)]],
-    hood=[(-.80, 2.42), (-.84, 1.95), (-.84, 1.34), (-.55, 1.40), (0, 1.425), (.55, 1.40), (.84, 1.34), (.84, 1.95), (.80, 2.42), (.35, 2.51), (0, 2.525), (-.35, 2.51)], trunk=None, hatch=False, bed=(-.78, -2.62, .82, .66),
+    hood=[(-.80, 2.42), (-.84, 1.95), (-.84, 1.34), (-.55, 1.40), (0, 1.425), (.55, 1.40), (.84, 1.34), (.84, 1.95), (.80, 2.42), (.35, 2.51), (0, 2.525), (-.35, 2.51)], trunk=None, hatch=False, bed=(-.78, -2.55, .82, .66),
     head=[[(.56, .82), (.56, .95), (.80, .98), (.98, .98), (.98, .86), (.80, .82)]], tail_l=[[(.84, .78), (.84, 1.13), (1.0, 1.13), (1.0, .78)]], grille=[[(-.52, .66), (-.54, .93), (.54, .93), (.52, .66)]], intake=[[(-.72, .44), (-.68, .55), (.68, .55), (.72, .44)]], diff=None, seats=(.42, -.38), hp=.20, dash=1.02, spokes=6, rim=.66, clad=True)
 
 CARS = {'sedan': SEDAN, 'gt': GT, 'suv': SUV, 'van': VAN, 'piko': PIKO, 'pickup': PICKUP, 'police': dict(SEDAN, police=True), 'taxi': dict(SEDAN, taxi=True)}
@@ -143,7 +143,7 @@ class Car:
             g = np.linspace(-.42, np.pi + .42, 26); xo = np.array([min(self.side_x(ax + c * R, max(.30, s['r'] + v * R)), W) - .03 for c, v in zip(np.cos(g), np.sin(g))]); xi = [np.full(26, W * .50), xo]; Q = np.stack([np.stack([x, s['r'] + .012 + np.sin(g) * (R + .012), ax + np.cos(g) * (R + .012)], -1) for x in xi], 1); self.add(grid(Q), LINER); c = np.array([W * .50, s['r'], ax]); fan = np.stack([np.repeat(c[None], 26, 0), Q[:, 0]], 1); self.add(grid(fan), LINER)
         # opening under the glasshouse
         zb = self.base; o = np.argsort(zb[:, 1]); xh = lambda z: np.interp(z, zb[o, 1], zb[o, 0], left=0, right=0); hole = lambda P: np.where((P[:, 2] < s['gh']['zf0']) & (P[:, 2] > s['gh']['zr0']), P[:, 0] - xh(P[:, 2]) + .018, .3) + np.where(P[:, 1] < self.top(P[:, 0], P[:, 2]) - .06, 1, 0); _, B = split(B, hole, .03)
-        if s.get('bed'): self.bed(s['bed']); bz1, bz0, bx, by = s['bed']; f = lambda P: np.maximum.reduce([P[:, 0] - bx, P[:, 2] - bz1, bz0 - P[:, 2], 1.0 - P[:, 1]]); _, B = split(B, f, .02); self.add(skirt(B, .045, lambda P: np.abs(f(P)) > .002, PAINT, dir=(0, -1, 0)))
+        if s.get('bed'): self.bed(s['bed']); bz1, bz0, bx, by = s['bed']; bZ, bX = self.bedline(s['bed']); f = lambda P: np.maximum.reduce([P[:, 0] - np.interp(-P[:, 2], -bZ, bX), P[:, 2] - bz1, bz0 - P[:, 2], 1.0 - P[:, 1]]); _, B = split(B, f, .02); self.add(skirt(B, .045, lambda P: np.abs(f(P)) > .002, PAINT, dir=(0, -1, 0)))
         # lamps, grille, intakes
         for q in s['head']: B = self.lamp(B, lambda P, p=poly(q, (0, 1), .012): np.maximum(np.maximum(p(P), front(P)), (s['L'] / 2 - s.get('hz', .50) - P[:, 2]) + (P[:, 1] - q[0][1]) * -1.2), True, q)
         for q in s['tail_l']: B = self.lamp(B, lambda P, p=poly(q, (0, 1), .010): np.maximum(np.maximum(p(P), rear(P)), P[:, 2] + s['L'] / 2 - s.get('tz', .34) - (P[:, 1] - q[0][1]) * .5), False, q)
@@ -175,7 +175,7 @@ class Car:
                 f = lambda P, p=poly(q, (0, 1), .035): np.maximum(p(P), (zc - P[:, 2]) * sg) if not (s.get('rw2') and sg < 0) else np.maximum(poly([(abs(a), b) for a, b in w], (0, 1), .035)(P), P[:, 2] - zc); a, H2 = split(H, f, .02)
                 if len(a.F): gl.append(offset(a, -.006, mat=GLASS)); r, _ = split(H2, lambda P: f(P) - .020, .012); new.append(offset(r, .0015, mat=TRIM)); new.append(skirt(H2, .022, lambda P: np.abs(f(P)) > .002, LINER)); H = H2
         for m in new + gl: self.add(m)
-        self.add(B); self.add(H); self.add(self.inner(H)); self.under(); self.details(); self.interior()
+        self.add(B); self.add(H); self.Bf, self.Hf = B, H; self.add(self.inner(H)); self.under(); self.details(); self.interior()
         for m in list(self.parts):          # the other half
             p = m.part; self.parts.append(mirror(m, {DFL: DFR, DRL: DRR}.get(p, p)))
         self.single(); return self
@@ -201,8 +201,23 @@ class Car:
         r = self.ringG[:, 0]; k = np.linspace(0, 1, 5)[None, :, None]; c = r * [0, 1, 1]; G = r[:, None] * (1 - k) + c[:, None] * k; G[..., 1] -= .012 * k[..., 0]; m = grid(G); self.add(flip(m) if m.N[:, 1].mean() > 0 else m, UNDER)
 
     def bed(self, b):
-        z1, z0, bx, y = b; m = [box((bx / 2, y, (z0 + z1) / 2), (bx / 2, .012, (z1 - z0) / 2)), box((bx + .01, (y + 1.14) / 2, (z0 + z1) / 2), (.010, (1.14 - y) / 2, (z1 - z0) / 2)), box((bx / 2, (y + 1.14) / 2, z1 + .01), (bx / 2, (1.14 - y) / 2, .01)), box((bx / 2, (y + 1.14) / 2, z0 - .01), (bx / 2, (1.14 - y) / 2, .01))] + [box((i * .115 + .06, y + .017, (z0 + z1) / 2), (.022, .008, (z1 - z0) / 2)) for i in range(7)]
-        for q in m: self.add(q, UNDER)
+        z1, z0, bx, y = b; Z, X = self.bedline(b); top = lambda x, z: self.top(np.asarray(x), np.asarray(z)) - .012; O = np.ones(len(Z)); n = len(Z)
+        flo = grid(np.stack([np.stack([X * k, O * y, Z], -1) for k in np.linspace(0, 1, 5)], 1)); side = grid(np.stack([np.stack([X + .004, y + (top(X, Z) - y) * k, Z], -1) for k in np.linspace(0, 1, 4)], 1)); xe = np.linspace(0, X[-1], 9); xf = np.linspace(0, X[0], 9)
+        back = grid(np.stack([np.stack([xe, y + (top(xe, xe * 0 + z0) - y) * k, xe * 0 + z0 - .004], -1) for k in np.linspace(0, 1, 4)], 1)); head = grid(np.stack([np.stack([xf, xf * 0 + y + (1.14 - y) * k, xf * 0 + z1], -1) for k in (0, 1)], 1))
+        for m, a, sg in ((flo, 1, 1), (side, 0, -1), (back, 2, 1), (head, 2, -1)): self.add(m if m.N[:, a].mean() * sg > 0 else flip(m), UNDER)
+        for i in range(7): x = i * .115 + .06; zr = float(np.interp(-(x + .03), -X[::-1], Z[::-1])) if x + .03 > X[-1] else z0; self.add(box((x, y + .017, (zr + z1) / 2), (.022, .008, (z1 - zr) / 2 - .004)), UNDER)
+
+    def bedline(self, b):
+        """inner outline of the bed seen from above: stays a hand's width of steel inside the body everywhere"""
+        z1, z0, bx, y = b; Z = np.linspace(z1, z0, 34); R = self.ringG
+        def out(z):                                 # half width of the outer skin at z, the narrowest over all heights of the bed wall
+            w = 9
+            for j in range(R.shape[1]):
+                a = R[:, j]; m = R.shape[0] // 2
+                if not y - .08 < a[m, 1] < 1.2: continue
+                q = a[:, 2] - z; i = np.nonzero(q[:-1] * q[1:] <= 0)[0]; w = min(w, max([a[k, 0] + (a[k + 1, 0] - a[k, 0]) * q[k] / (q[k] - q[k + 1] + 1e-9) for k in i], default=0))
+            return w
+        X = np.minimum(bx, np.array([min(out(z), out(z - .035)) for z in Z]) - .05); X = np.minimum.accumulate(X); print('bed', X.round(3)); return Z, np.maximum(X, .3)
 
     def details(self):
         s = self.s; z0 = s['doors'][0][3][0]; zm = min(s['win'][0][0][0] - .02, z0); ym = min(p[1] for p in s['win'][0]) + .02
@@ -213,6 +228,10 @@ class Car:
             if s.get('hatch') is False and i == 1 and self.name == 'van': za = max(p[0] for p in d) - .18
             else: za = min(p[0] for p in d if p[1] < 1.0) + (.17 if i == 0 else .30)
             yh = float(self.sh(za)) - .115; p = [(self.side_x(za + k * .085, yh) + b, yh + k * .003, za + k * .085) for k, b in ((-1, -.006), (-.86, .018), (0, .026), (.86, .018), (1, -.006))]; t = tube(p, [.008, .011, .0115, .011, .008], 8); t.P[:, 1] = yh + (t.P[:, 1] - yh) * .95; self.add(t, PAINT if not s.get('clad') else TRIM, DFL if i == 0 else DRL)
+        if self.name == 'van':                      # back doors: the split, and a latch panel across it
+            T = np.concatenate([m.P[m.F] for m in (self.Bf, self.Hf)]); T = T[T[:, :, 2].min(1) < -2.3]; bc = np.array([(i / 9, j / 9, (9 - i - j) / 9) for i in range(10) for j in range(10 - i)]); A = np.einsum('qk,nkc->nqc', bc, T).reshape(-1, 3); zs = lambda y: float(np.interp(y, Yq, Zq)); Yq = np.linspace(.46, 2.06, 34); Zq = [A[(np.abs(A[:, 1] - y) < .07) & (A[:, 0] > .0) & (A[:, 0] < .40)][:, 2] for y in Yq]; ok = np.array([len(q) > 0 for q in Zq]); Zq = gaussian_filter1d(np.interp(Yq, Yq[ok], [q.min() for q in Zq if len(q)]), 1.0, mode='nearest'); print('rear', ok.astype(int), Zq.round(2))
+            sheet = lambda x1, ya, yb, o, n=14: grid(np.stack([np.stack([np.full(n, x), np.linspace(ya, yb, n), [zs(y) - o * (1 - (x / x1) ** 8 * .8) for y in np.linspace(ya, yb, n)]], -1) for x in np.linspace(0, x1, 9)], 1)); put = lambda m, c: self.add(m if m.N[:, 2].mean() < 0 else flip(m), c)
+            put(sheet(.150, .985, 1.375, .020), TRIM); [put(sheet(.0045, a, c, .004), LINER) for a, c in ((.50, .985), (1.375, 2.04))]; yh = 1.24; zh = zs(yh) - .022; self.add(tube([(.0, yh, zh - .030), (.075, yh, zh - .030), (.092, yh, zh - .012), (.094, yh, zh + .006)], [.011, .011, .010, .009], 8), CHROME)
         r = s['tw']; self.wheels(); ex = s['L'] / 2
         if s.get('diff'):
             for k in ((.38, .47) if s.get('sport') else (.44,)): y = .335 if s.get('sport') else .275; self.add(lathe([(.10, .030), (.0, .038), (-.005, .041), (-.008, .037), (.0, .033), (.12, .028)], 20, 2, (k, y, -ex + .055)), CHROME); self.add(lathe([(.05, .001), (.05, .033)], 16, 2, (k, y, -ex + .055)), LINER)
