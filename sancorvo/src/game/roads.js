@@ -64,10 +64,10 @@ export function baysNear(x, z, r, f) { const a0 = Math.floor((x - r) / 40), a1 =
 // ---------------------------------------------------------------- routes
 const HILL = [nid(2, 6), nid(6, 6)], hillL = hillRoad.reduce((a, p, i) => i ? a + Math.hypot(p.u - hillRoad[i - 1].u, p.v - hillRoad[i - 1].v) : 0, 0);
 // the harbour has no streets, only a road that leads there and room to drive: points to pass through
-const QUAY = [warp(420, 97), warp(474, 98), warp(577, 177)], SEAM = warp(409, 96), quay = (x, z) => { const [u, v] = unwarp(x, z); return u < 424 ? 0 : v > 184 ? 3 : u < 476 ? 1 : 2; };   // street, land bridge, yard, Pier 9
+const QUAY = [[warp(420, 97)], [warp(474, 98)], [warp(560, 146), warp(567, 176)]], SEAM = warp(409, 96), [PX, PZ] = warp(PIER.u, PIER.v0), onPier = (x, z, m = 0) => z > PZ - m && Math.abs(x - PX) < PIER.w / 2 + m * .4, quay = (x, z) => { const [u, v] = unwarp(x, z); return u < 424 ? 0 : v > 184 ? 3 : u < 476 ? 1 : 2; };   // street, land bridge, yard, Pier 9
 /** shortest way between two world points along the streets: [[x,z],...] */
 export function route(ax, az, bx, bz) {
-  const a = quay(ax, az), b = quay(bx, bz), via = a < b ? QUAY.slice(a, b) : QUAY.slice(b, a).reverse(); if (!a && !b) return streets(ax, az, bx, bz); return [...a ? [[ax, az]] : streets(ax, az, ...SEAM), ...via, ...b ? [[bx, bz]] : streets(...SEAM, bx, bz)];
+  const a = quay(ax, az), b = quay(bx, bz), via = a < b ? QUAY.slice(a, b).flat() : QUAY.slice(b, a).flat().reverse(), pa = onPier(ax, az, 22), pb = onPier(bx, bz); if (pa && pb) return [[ax, az], [bx, bz]]; if (pb) return [...route(ax, az, PX, PZ - 24), [PX, PZ], [bx, bz]]; if (onPier(ax, az)) return [[ax, az], [PX, PZ - 6], ...route(PX, PZ - 28, bx, bz)]; if (!a && !b) return streets(ax, az, bx, bz); return [...a ? [[ax, az]] : streets(ax, az, ...SEAM), ...via, ...b ? [[bx, bz]] : streets(...SEAM, bx, bz)];
 }
 function streets(ax, az, bx, bz) {
   const A = nearest(ax, az), B = nearest(bx, bz); if (!A || !B) return [[ax, az], [bx, bz]]; const pt = (q) => warp(...lanePt(q.e, 0, q.s)); if (A.e === B.e) return [[ax, az], pt(A), ...span(A.e, A.s, B.s), pt(B), [bx, bz]]; const N = NA * NS, D = new Float32Array(N).fill(1e9), P = new Int16Array(N).fill(-1), done = new Uint8Array(N); const ends = q => [[nid(q.e.i, q.e.j), q.s], [nid(...q.e.to), q.e.L - q.s]]; for (const [n, d] of ends(A)) D[n] = d + 6;
