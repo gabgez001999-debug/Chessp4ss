@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.js';
 import { Human, loadModel } from './human.js';
 import { Animator, Face, MOOD, clips, Pose, gripQuat } from './anim.js';
-import { HANDS, SHAPES, solveGrip, mixHand } from './rig.js';
+import { HANDS, SHAPES, solveGrip, solveThumb, mixHand } from './rig.js';
 import { Ragdoll } from '../phys/ragdoll.js';
 import { RP, G, mask, ALL, surface } from '../phys/phys.js';
 import { ground } from '../world/layout.js';
@@ -11,7 +11,13 @@ import { clamp, lerp, damp, wrap, smooth, ease, rnd, qRot } from '../core/m.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), e = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), T = new Float32Array(4), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), SOLID = mask(ALL, G.WORLD | G.PROP | G.VEH), R = .26, H = .60, MID = R + H;
 let ctrl = null, ids = 1;
-const grips = new Map(), grip = (def, s, k) => { const key = def.uid ??= ids++, n = key + s + k; if (!grips.has(n)) grips.set(n, solveGrip(def, s, k === 'wheel' ? SHAPES.bar(.0155, .012, -.006, .28) : k === 'bar' ? SHAPES.bar(.011, .010, -.008, .25) : k === 'pistol' ? SHAPES.box(.075, .024, .0145, 0, .036, -.020, .008) : k === 'phone' ? SHAPES.box(.074, .0045, .036, .01, .027, .002, .003, -.55) : k === 'fore' ? SHAPES.box(.10, .022, .021, 0, .032, .0, .008) : SHAPES.bar(.016, .012, -.005, .2))); return grips.get(n); };
+// what hands close around, in the grip frame (see rig.js): x = to the thumb, y = out of the palm, z = to the finger tips
+const GRIP_ = SHAPES.box(.056, .0145, .0245, -.010, .0275, -.0166, .006, .165), FRAME = SHAPES.union(GRIP_, SHAPES.box(.022, .0135, .055, .032, .0275, .006, .003), SHAPES.box(.022, .013, .09, .072, .0275, .042, .003));
+const HOLD = { wheel: SHAPES.bar(.0155, .012, -.006, .28), bar: SHAPES.bar(.011, .010, -.008, .25), pistol: GRIP_, phone: SHAPES.box(.074, .0045, .036, .01, .027, .002, .003, -.55), fore: SHAPES.box(.11, .020, .019, 0, .031, .004, .008), tube: SHAPES.bar(.016, .012, -.005, .2) };
+const grips = new Map(), grip = (def, s, k) => {
+  const key = (def.uid ??= ids++) + s + k; let g = grips.get(key); if (g) return g; g = solveGrip(def, s, HOLD[k] || HOLD.tube);
+  if (k === 'pistol') { g.in = solveGrip(def, s, SHAPES.box(.014, .0045, .004, .032, .0275, .0365, .002), { start: { ...HANDS.open, in: [0, .02, .30, .20] }, max: [.10, 1.35, .75], only: ['in'] }).in; g.th = solveThumb(def, s, FRAME, [.030, .0515, -.006]); } grips.set(key, g); return g;
+};
 export { grip };
 
 export class Person {
@@ -32,7 +38,7 @@ export class Person {
   update(dt) {
     this.t += dt; this.cool = Math.max(0, this.cool - dt); const s = this.state; const g = this.human.group;
     if (s === 'rag') this.ragged(dt); else if (s === 'seat') this.seated(dt); else if (s === 'act') this.acting(dt); else if (s === 'swim') this.swim(dt); else if (s !== 'cine') this.walk(dt);
-    if (this.state !== 'rag') { if (this.state !== 'swim' && this.state !== 'seat' && s !== 'cine') { g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0); } const n = this.lod; this.acc = (this.acc || 0) + dt; if (n < 2 || (this.g.frame + (this.id ??= ids++)) % n === 0) { this.weapon?.pose?.(this.acc); this.anim.update(this.acc); if (this.state === 'swim') this.floatPose(); this.acc = 0; } }
+    if (this.state !== 'rag') { if (this.state !== 'swim' && this.state !== 'seat' && s !== 'cine') { g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0); } const n = this.lod; this.acc = (this.acc || 0) + dt; if (n < 2 || (this.g.frame + (this.id ??= ids++)) % n === 0) { this.weapon?.pose?.(this.acc); this.anim.update(this.acc); if (this.state === 'swim') this.floatPose(); this.weapon?.attach?.(); this.acc = 0; } }
     if (this.hero || this.lod === 0) { this.face.update(dt); if (this.hero) this.human.updateFace(); } this.skin(dt);
     const w = this.human.wet; w.value = this.wetK = Math.max(this.sub > .3 ? 1 : 0, this.wetK - dt * .012, this.g.rain ? Math.min(1, this.g.rain * .9) : 0);
   }

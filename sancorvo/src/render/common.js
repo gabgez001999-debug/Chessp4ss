@@ -16,6 +16,8 @@ export const U = {
   uUnder: { value: 0 },
   uMap: { value: null }, uMapK: { value: new THREE.Vector4(0, 0, 1, 1) },   // town map from above: rgb = lamp light, a = open sky; centre, 1/size, lamp power
   uCaus: { value: 1 },
+  uPt: { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uPtC: { value: Array.from({ length: 3 }, () => new THREE.Color(0, 0, 0)) },   // short-lived lights: explosions, muzzle flashes, fire
+  uBeam: { value: new THREE.Vector4(0, 0, 0, 0) }, uBeamD: { value: new THREE.Vector3(0, 0, 1) },   // headlights of the car you sit in
 };
 
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogW;\n#endif';
@@ -38,7 +40,7 @@ vec3 applyFog(vec3 c, vec3 w){ vec3 d = w - cameraPosition; float l = length(d);
  float hy = max(cameraPosition.y - uFogH.x, 0.); float f = uFogDen * exp(-hy * uFogH.y); float k = v.y * uFogH.y; f *= abs(k) > 1e-4 ? (1. - exp(-l * k)) / k : l;
  return mix(fogColorAt(v), c, exp(-max(f, 0.))); }`;
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
- varying vec3 vFogW; uniform sampler2D uMap; uniform vec4 uMapK; uniform float uNight, uTime, uWaterY, uCaus;
+ varying vec3 vFogW; uniform sampler2D uMap; uniform vec4 uMapK; uniform float uNight, uTime, uWaterY, uCaus; uniform vec4 uPt[3], uBeam; uniform vec3 uPtC[3], uBeamD;
  ${FOG_GLSL}
  float causticAt(vec2 p, float t){ vec2 q = p * .55; float c = 0.; for (int i = 0; i < 3; i++) { float a = float(i) * 2.1 + .3; vec2 d = vec2(cos(a), sin(a)); q += d * sin(dot(q, vec2(d.y, -d.x)) * 1.7 + t * (1.1 + float(i) * .23)) * .55; c += abs(sin(q.x * 1.3 + q.y * .7 + t * .6)); } return pow(max(1.35 - c * .62, 0.), 3.); }
 #endif`;
@@ -47,6 +49,8 @@ THREE.ShaderChunk.aomap_fragment = `#if defined( USE_FOG ) && defined( STANDARD 
  { vec4 mp = texture2D(uMap, (vFogW.xz - uMapK.xy) * uMapK.z + .5); float hy = max(vFogW.y - 3.4 - 7. * smoothstep(60., -420., vFogW.z), 0.); vec3 nw = inverseTransformDirection(normal, viewMatrix); float open = mix(1., mp.a, exp(-hy * .055)) * mix(1., .55 + .45 * smoothstep(-.6, .5, nw.y), .8);
   reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= mix(open, 1., .25);
   vec3 lamp = mp.rgb * mp.rgb * uNight * uMapK.w * exp(-hy * .17); reflectedLight.indirectDiffuse += lamp * (.62 + .38 * nw.y) * BRDF_Lambert(material.diffuseContribution); vec3 rv = reflect(vFogW - cameraPosition, nw); float up = max(normalize(rv).y, 0.), sm = 1. - material.roughness; reflectedLight.indirectSpecular += lamp * material.specularColorBlended * (.10 + 1.6 * sm * sm * pow(up, 2. + 26. * sm * sm));
+  for (int i = 0; i < 3; i++) { vec3 d = uPt[i].xyz - vFogW; float r2 = dot(d, d), R2 = uPt[i].w * uPt[i].w; if (r2 < R2) { float a = 1. - r2 / R2; vec3 l = d / sqrt(r2 + 1e-4); vec3 c = uPtC[i] * a * a / (1. + r2 * .12); reflectedLight.directDiffuse += c * (.18 + .82 * max(dot(nw, l), 0.)) * BRDF_Lambert(material.diffuseContribution); reflectedLight.directSpecular += c * material.specularColorBlended * pow(max(dot(normalize(rv), l), 0.), 2. + 60. * sm * sm) * sm; } }
+  if (uBeam.w > 0.) { vec3 d = vFogW - uBeam.xyz; float l = length(d); if (l < 75.) { vec3 v = d / l; vec3 sd = vec3(uBeamD.z, 0., -uBeamD.x); float f = dot(v, uBeamD), h = dot(v, sd), e = v.y - uBeamD.y; float k = smoothstep(.80, .97, f) * exp(-h * h * 9.) * (smoothstep(.055, -.03, e) * .9 + .10) * smoothstep(.6, 2.5, l); vec3 c = vec3(1., .93, .80) * uBeam.w * k * 26. / (6. + l * l * .16) * smoothstep(75., 45., l); reflectedLight.directDiffuse += c * max(dot(nw, -v), .12) * BRDF_Lambert(material.diffuseContribution); reflectedLight.directSpecular += c * material.specularColorBlended * pow(max(dot(normalize(rv), -v), 0.), 2. + 40. * sm * sm) * sm; } }
   if (vFogW.y < uWaterY) { float dp = uWaterY - vFogW.y; reflectedLight.directDiffuse *= 1. + causticAt(vFogW.xz + vFogW.y * .3, uTime) * uCaus * exp(-dp * .12) * smoothstep(0., .8, dp) * 2.2 * max(nw.y, .15); reflectedLight.directDiffuse *= exp(-dp * vec3(.16, .05, .035)); reflectedLight.indirectDiffuse *= exp(-dp * vec3(.12, .035, .025)); } }
 #endif`;
 // (kept as a chunk so every lit material picks it up)

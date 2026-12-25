@@ -194,6 +194,21 @@ export function solveGrip(def, s, sdf, { start = HANDS.open, max = [1.45, 1.7, .
   }
   return out;
 }
+/** The thumb has to find its own way round an object: search its four angles for a pose that touches `goal` without entering the shape. */
+export function solveThumb(def, s, sdf, goal, r = FR.th * def.hipH / .95) {
+  const H = def.hand[s], F = H.fingers.th, sg = s === 'L' ? 1 : -1, b = def.idx['th1' + s], o = def.p('mi1' + s), Q = new Float32Array(4), A = new Float32Array(8), v = new Float32Array(3), P = new Float32Array(12);
+  const cost = a => {
+    qAxis(A, 0, F.spread.x, F.spread.y, F.spread.z, a[0] * sg); qAxis(A, 4, F.flex.x, F.flex.y, F.flex.z, a[1]); qMul(Q, 0, A, 0, A, 4); let x = def.bind[b * 3], y = def.bind[b * 3 + 1], z = def.bind[b * 3 + 2], c = 0;
+    for (let k = 0; k < 3; k++) {
+      const i = (b + k) * 3; if (k) { qAxis(A, 0, F.flex.x, F.flex.y, F.flex.z, a[k + 1]); qMul(A, 4, Q, 0, A, 0); Q.set(A.subarray(4, 8)); } qRot(v, 0, Q, 0, def.tail[i] - def.bind[i], def.tail[i + 1] - def.bind[i + 1], def.tail[i + 2] - def.bind[i + 2]);
+      for (let q = k ? .0 : .5; q <= 1.01; q += .25) { const X = x + v[0] * q - o.x, Y = y + v[1] * q - o.y, Z = z + v[2] * q - o.z; P[0] = X * H.side.x + Y * H.side.y + Z * H.side.z; P[1] = X * H.palm.x + Y * H.palm.y + Z * H.palm.z; P[2] = X * H.f.x + Y * H.f.y + Z * H.f.z; const pen = r * (k === 2 ? .9 : 1) - sdf(P[0], P[1], P[2]); if (pen > .001) c += (pen * 1000 - 1) ** 2 * 1.5; if (k === 2 && q > .4) c += Math.min(Math.abs(pen) * 1000, 12) * .4; } x += v[0]; y += v[1]; z += v[2];
+    }
+    return c + ((P[0] - goal[0]) ** 2 + (P[1] - goal[1]) ** 2 + (P[2] - goal[2]) ** 2) * 1e6 * .04 + (Math.abs(a[0]) * 1.5 + a[2] * a[2] + a[3] * a[3]) * .8;
+  };
+  let best = 1e9, a = [0, 0, 0, 0]; for (let i = -1.4; i <= 1.41; i += .28) for (let j = -.5; j <= 1.1; j += .27) for (let k = -.1; k <= .9; k += .25) for (let l = -.1; l <= .9; l += .33) { const c = cost([i, j, k, l]); if (c < best) { best = c; a = [i, j, k, l]; } }
+  const lim = [[-1.5, 1.5], [-.6, 1.2], [-.15, 1.0], [-.15, 1.1]]; for (let st = .14; st > .004; st *= .6) for (let n = 0; n < 6; n++) for (let j = 0; j < 4; j++) for (const d of [-st, st]) { const q = a.slice(); q[j] = clamp(q[j] + d, ...lim[j]); const c = cost(q); if (c < best) { best = c; a = q; } }
+  a.cost = best; return a;
+}
 // distance functions for the things hands hold (grip frame, metres)
 const len = Math.hypot;
 export const SHAPES = {
