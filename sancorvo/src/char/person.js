@@ -39,7 +39,7 @@ export class Person {
   update(dt) {
     this.t += dt; this.cool = Math.max(0, this.cool - dt); const s = this.state; const g = this.human.group;
     if (s === 'rag') this.ragged(dt); else if (s === 'seat') this.seated(dt); else if (s === 'act') this.acting(dt); else if (s === 'swim') this.swim(dt); else if (s !== 'cine') this.walk(dt);
-    if (this.state !== 'rag') { if (this.state !== 'swim' && this.state !== 'seat' && s !== 'cine') { g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0); } const n = this.lod; this.acc = (this.acc || 0) + dt; if (n < 2 || (this.g.frame + (this.id ??= ids++)) % n === 0) { this.weapon?.pose?.(this.acc); this.anim.update(this.acc); if (this.state === 'swim') this.floatPose(); this.weapon?.attach?.(); this.acc = 0; } }
+    if (this.state !== 'rag') { if (this.state !== 'swim' && this.state !== 'seat' && s !== 'cine') { g.position.copy(this.pos); g.rotation.set(0, this.yaw, 0); } const n = this.lod; this.acc = (this.acc || 0) + dt; if (n < 2 || (this.g.frame + (this.id ??= ids++)) % n === 0) { this.weapon?.pose?.(this.acc); this.anim.update(this.acc); if (this.state === 'swim') this.floatPose(); this.weapon?.attach?.(); this.held?.attach(); this.acc = 0; } }
     if (this.hero || this.lod === 0) { this.face.update(dt); if (this.hero) this.human.updateFace(); } this.skin(dt);
     const w = this.human.wet; w.value = this.wetK = Math.max(this.sub > .3 ? 1 : 0, this.wetK - dt * .012, this.g.rain ? Math.min(1, this.g.rain * .9) : 0);
   }

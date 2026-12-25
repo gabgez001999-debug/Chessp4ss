@@ -96,7 +96,7 @@ export class Animator {
     const m = this.map; for (let i = 0; i < NB; i++) { const o = m[i] * 4, s = i * 4; lq[o] = B.q[s]; lq[o + 1] = B.q[s + 1]; lq[o + 2] = B.q[s + 2]; lq[o + 3] = B.q[s + 3]; }
     const sn = this.snap; let sk = 0; if (sn) { sn.t += dt / sn.d; if (sn.t >= 1) this.snap = null; else { sk = 1 - ease(sn.t); qBlend(lq, sn.q, sk, def.n); } }
     rig.root[0] = B.r[0] * this.k; rig.root[1] = B.r[1] * this.k; rig.root[2] = B.r[2] * this.k; if (sk) for (let i = 0; i < 3; i++) rig.root[i] += (sn.r[i] - rig.root[i]) * sk;
-    this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.doLook(dt); this.post?.(dt); this.doHands(dt); this.guard?.(dt); rig.twist(); rig.write();
+    this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.doLook(dt); this.post?.(dt); this.hold?.(dt); this.doHands(dt); this.guard?.(dt); rig.twist(); rig.write();
   }
   /** freeze the current pose and blend out of it over d seconds */
   freeze(d = .35) { this.snap = { q: this.rig.lq.slice(), r: this.rig.root.slice(), t: 0, d }; return this.snap; }
