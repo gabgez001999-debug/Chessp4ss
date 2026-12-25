@@ -8,6 +8,6 @@ export async function game() {
   const [{ ph, c }] = await Promise.all([rig(), loadClips()]); const g = { phys: ph, city: c, scene: new THREE.Scene(), cars: [], people: [], t: 0, frame: 0, log: [], water: { touch() {} } };
   for (const k of ['onRunOver', 'onDeath', 'onThump', 'onSplash', 'onLand', 'onHurt', 'onClimb', 'onJump']) g[k] = (p, a) => g.log.push(k.slice(2) + '@' + g.t.toFixed(2) + (typeof a === 'number' ? ' ' + a.toFixed(1) : ''));
   g.car = (n, x, y, z, ry) => { const v = new Vehicle(ph, head(n), x, y, z, ry); g.cars.push(v); return v; }; g.person = async (m, o) => { const p = await Person.create(g, m, o); g.people.push(p); return p; };
-  g.run = (s, f, dt = 1 / 60) => { for (let i = 0, n = Math.round(s / dt); i < n; i++) { f?.(g.t); ph.step(dt); g.frame++; for (const r of [1, 0]) for (const p of g.people) if ((p.state === 'rag') == r) p.update(dt); g.t += dt; } }; g.reset = () => { for (const p of g.people) p.dispose(); for (const v of g.cars) v.dispose(); g.people.length = g.cars.length = 0; g.t = 0; g.log.length = 0; }; return g;
+  g.run = (s, f, dt = 1 / 60) => { for (let i = 0, n = Math.round(s / dt); i < n; i++) { f?.(g.t); ph.step(dt); g.frame++; for (const r of [1, 0]) for (const p of g.people) if ((p.state === 'rag') == r) p.update(dt); g.settle?.(g.people); g.t += dt; } }; g.reset = () => { for (const p of g.people) p.dispose(); for (const v of g.cars) v.dispose(); g.people.length = g.cars.length = 0; g.t = 0; g.log.length = 0; }; return g;
 }
 export { THREE, warp, ground, unwarp, head };

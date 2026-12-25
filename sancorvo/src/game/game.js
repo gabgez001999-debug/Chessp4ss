@@ -12,7 +12,7 @@ import { loadClips } from '../char/anim.js';
 import { Person } from '../char/person.js';
 import { loadModel } from '../char/human.js';
 import '../char/seat.js';
-import '../char/limbs.js';
+import { settle } from '../char/limbs.js';
 import { Car } from '../veh/car.js';
 import { loadCar } from '../veh/carmodel.js';
 import { Audio_ } from '../audio/audio.js';
@@ -50,7 +50,7 @@ export class Game {
     dt = Math.min(dt, .05); this.rdt = dt; this.frame++; this.input?.poll(dt); if (this.paused) { this.audio?.update(dt, this.cam); return; } if (this.stopT > 0) this.stopT -= dt; this.timeScale = damp(this.timeScale, this.slow, this.slow < this.timeScale ? 14 : 5, dt); const s = dt * this.timeScale * (this.stopT > 0 ? .06 : 1); this.sdt = s; this.t += s; for (let i = this.timers.length; i--;) if (this.timers[i].t <= this.t) this.timers.splice(i, 1)[0].f();
     this.cine?.update(dt, s); this.control?.update(dt, s); for (const k of this.systems) k.update(s, dt); this.missions?.update(s, dt);
     const n = Math.max(1, Math.ceil(s / .0201)); for (let i = 0; i < n; i++) this.phys.step(s / n); this.phys.wet = this.rain;
-    for (const k of [...this.cars]) k.update(s, this.cam); this.look(); { const L = [...this.people], R = L.filter(p => p.state === 'rag'); for (const p of R) p.update(s); for (const p of L) if (!R.includes(p)) p.update(s); } for (let i = this.rockets.length; i--;) if (!this.rockets[i].update(s)) this.rockets.splice(i, 1); this.loose(s);
+    for (const k of [...this.cars]) k.update(s, this.cam); this.look(); { const L = [...this.people], R = L.filter(p => p.state === 'rag'); for (const p of R) p.update(s); for (const p of L) if (!R.includes(p)) p.update(s); settle(this.people); } for (let i = this.rockets.length; i--;) if (!this.rockets[i].update(s)) this.rockets.splice(i, 1); this.loose(s);
     if (this.cine?.on) this.cine.camera(dt, s); else this.control?.camera(dt, s); this.finishCamera(dt); this.weather(dt, s); this.water.update(s, this.player ? this.player.pos : this.cam.position); this.fx.update(s, this.cam); this.blobs.update(this.cam); this.w.update(s, this.cam); this.noises(dt); this.audio?.update(dt, this.cam); this.hud?.update(dt);
   }
   /** detail and visibility by distance */

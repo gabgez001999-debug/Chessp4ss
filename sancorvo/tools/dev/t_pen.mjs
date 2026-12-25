@@ -2,8 +2,8 @@
 // node tools/dev/t_pen.mjs [part ...]   parts: wall aim meet fight crowd car wheels enter
 import { game, THREE, warp, ground } from './noderig.mjs';
 import '../../src/char/seat.js'; import '../../src/char/limbs.js';
-import { inside } from '../../src/char/limbs.js'; import { fleshOf } from '../../src/char/flesh.js'; import { Weapon, GUNS, gunGeometry } from '../../src/game/weapons.js'; import { G, mask, ALL } from '../../src/phys/phys.js';
-const LIM = .02, want = process.argv.slice(2), run = k => !want.length || want.includes(k), res = []; const g = await game(); Object.assign(g, { sfx() { }, noise() { }, hitStop() { }, systems: [], shake() { } }); const W = g.phys, WALL = mask(ALL, G.WORLD | G.PROP | G.VEH);
+import { inside, settle } from '../../src/char/limbs.js'; import { fleshOf } from '../../src/char/flesh.js'; import { Weapon, GUNS, gunGeometry } from '../../src/game/weapons.js'; import { G, mask, ALL } from '../../src/phys/phys.js';
+const LIM = .02, want = process.argv.slice(2), run = k => !want.length || want.includes(k), res = []; const g = await game(); Object.assign(g, { settle, sfx() { }, noise() { }, hitStop() { }, systems: [], shake() { } }); const W = g.phys, WALL = mask(ALL, G.WORLD | G.PROP | G.VEH);
 const V = new THREE.Vector3(), N = new THREE.Vector3(); const note = (n, d, t, what) => { const r = res.find(x => x.n === n) || (res.push({ n, d: 0 }), res.at(-1)); r.c = (r.c || 0) + 1; if (d > LIM) r.bad = (r.bad || 0) + 1; if (d > r.d) { r.d = d; r.t = t; r.what = what; } };
 /** some skinned vertices of a person's parts, in world space */
 function pts(p, names, every = 5) { const F = fleshOf(p.human.model), o = []; for (const n of names) { const P = F.by[n], v = P.V.filter((_, i) => i % every === 0), A = F.skin(p.human.rig, v, new Float32Array(v.length * 3)); for (let i = 0; i < v.length; i++) { V.set(A[i * 3], A[i * 3 + 1], A[i * 3 + 2]).applyQuaternion(p.human.group.quaternion).add(p.human.group.position); o.push([n, V.x, V.y, V.z]); } } return o; }

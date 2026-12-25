@@ -59,13 +59,26 @@ export class Phys {
   depth(x, y, z, groups = mask(ALL, G.WORLD | G.PROP | G.VEH), body = null, col = null, pred) { const h = this.w.projectPoint(V(x, y, z), false, undefined, groups, col || undefined, body || undefined, pred); if (!h || !h.isInside) return null; const p = h.point; return { d: Math.hypot(p.x - x, p.y - y, p.z - z), x: p.x, y: p.y, z: p.z, tag: this.tags.get(h.collider.handle) }; }
   floor(x, y, z, max = 60, body = null) { return this.ray(x, y, z, 0, -1, 0, max, mask(ALL, G.WORLD | G.PROP | G.VEH), body); }
   contact(a, b) { let P = null; this.w.contactPair(a, b, (m, flip) => { const n = m.numSolverContacts(); if (!n || P) return; let x = 0, y = 0, z = 0; for (let i = 0; i < n; i++) { const p = m.solverContactPoint(i); x += p.x; y += p.y; z += p.z; } const N = m.normal(), s = flip ? -1 : 1; P = { x: x / n, y: y / n, z: z / n, nx: N.x * s, ny: N.y * s, nz: N.z * s }; }); return P; }
+  /** two cars about to meet within the next steps: the solver gets to see the contact before it happens, so sheet metal meets instead of overlapping */
+  foresee(dt) {
+    const L = this.step_, n = L.length; let hit = false; for (let i = 0; i < n; i++) { const a = L[i]; if (!a.half || !a.b) continue; a.see = 0; }
+    for (let i = 0; i < n; i++) { const a = L[i]; if (a.see === undefined) continue; for (let j = i + 1; j < n; j++) { const b = L[j]; if (b.see === undefined) continue; const dx = b.p.x - a.p.x, dz = b.p.z - a.p.z, vx = b.v.x - a.v.x, vz = b.v.z - a.v.z, sp = Math.hypot(vx, vz), T = dt * 2.5, R = a.half[2] + b.half[2] + 1 + sp * T; if (sp < 2 || dx * dx + dz * dz > R * R || Math.abs(a.p.y - b.p.y) > 2.4 || dx * vx + dz * vz > 0) continue; if (sweep(a, b, dx, dz, vx, vz, T)) { hit = true; a.see = Math.max(a.see, a.speed * dt * 1.05 + .02); b.see = Math.max(b.see, b.speed * dt * 1.05 + .02); } } }
+    for (const a of L) if (a.see !== undefined && a.see !== (a.seen || 0)) { a.b.setSoftCcdPrediction(a.see); a.seen = a.see; } return hit;
+  }
   add(o) { this.step_.push(o); return o; } remove(o) { const i = this.step_.indexOf(o); if (i >= 0) this.step_.splice(i, 1); }
   /** one step of any length up to 1/40 s; slow motion simply takes smaller steps */
   step(dt = DT) {
-    this.dt = this.w.timestep = dt; for (const o of [...this.step_]) o.force?.(dt); this.w.step(this.q); this.t += dt;
-    this.q.drainContactForceEvents(e => { const a = this.w.getCollider(e.collider1()), b = this.w.getCollider(e.collider2()); if (!a || !b) return; const A = this.tags.get(a.handle), B = this.tags.get(b.handle); if (!A || !B) return; const c = this.contact(a, b); if (!c) return; const J = e.totalForceMagnitude() * dt, n = { x: c.nx, y: c.ny, z: c.nz }; A.ref?.hit?.(B, J, c, n, -1, b); B.ref?.hit?.(A, J, c, n, 1, a); this.onHit?.(A, B, J, c, n); });
+    this.dt = dt; for (const o of [...this.step_]) o.force?.(dt); const k = this.foresee(dt) ? 4 : 1, h = this.w.timestep = dt / k;   // a crash gets four small steps: cars spin fast in that moment
+    for (let i = 0; i < k; i++) {
+      if (i) for (const o of this.step_) if (o.see !== undefined) { const v = o.b.linvel(); o.pv = V(v.x, v.y, v.z); } this.w.step(this.q); this.t += h;
+      this.q.drainContactForceEvents(e => { const a = this.w.getCollider(e.collider1()), b = this.w.getCollider(e.collider2()); if (!a || !b) return; const A = this.tags.get(a.handle), B = this.tags.get(b.handle); if (!A || !B) return; const c = this.contact(a, b); if (!c) return; const J = e.totalForceMagnitude() * h, n = { x: c.nx, y: c.ny, z: c.nz }; A.ref?.hit?.(B, J, c, n, -1, b); B.ref?.hit?.(A, J, c, n, 1, a); this.onHit?.(A, B, J, c, n); });
+    }
     for (const o of [...this.step_]) o.post?.(dt);
   }
+}
+/** do two car outlines (seen from above) touch within time T? separating axes, moving */
+function sweep(a, b, dx, dz, vx, vz, T) {
+  let t0 = 0, t1 = T; for (const c of [a, b]) for (const [ax, az] of [[c.fwd.x, c.fwd.z], [c.left.x, c.left.z]]) { const r = (o) => o.half[2] * Math.abs(o.fwd.x * ax + o.fwd.z * az) + o.half[0] * Math.abs(o.left.x * ax + o.left.z * az), R = r(a) + r(b) + .03, d = dx * ax + dz * az, v = vx * ax + vz * az; if (Math.abs(v) < 1e-4) { if (Math.abs(d) > R) return false; continue; } let s = (-R - d) / v, e = (R - d) / v; if (s > e) [s, e] = [e, s]; t0 = Math.max(t0, s); t1 = Math.min(t1, e); if (t0 > t1) return false; } return true;
 }
 const MATS = { bench: 'wood', crate: 'wood', pallet: 'wood', lounger: 'wood', palm: 'wood', tree: 'wood', pine: 'wood', planter: 'stone', cone: 'plastic', bin: 'metal' };
 /** what is underfoot: asphalt | stone | sand | grass | wood | metal */
