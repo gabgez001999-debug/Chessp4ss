@@ -14,6 +14,7 @@ import { Menu } from './ui/menu.js';
 import { progress } from './core/assets.js';
 import { ground, warp } from './world/layout.js';
 import { clamp } from './core/m.js';
+import { warm } from './game/warm.js';
 const KEY = 'sancorvo1', app = document.getElementById('app'), cv = document.getElementById('cv'), load = document.getElementById('load');
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } }, write = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { } };
 const coarse = matchMedia('(pointer: coarse)').matches, phone = coarse && Math.min(screen.width, screen.height) < 700;
@@ -39,7 +40,7 @@ export async function start(hot = {}) {
   const menu = new Menu(g, app, A); let dr = null; g.app = A;
   function title() { g.playing = false; hud.show = false; hud.obj(''); hud.tip(''); hud.bar(''); g.input.unlock(); g.hour = 18.1; g.holdTime = true; g.rain = g.rainT = 0; dr = drone(g); ctl.lock = true; g.police.reset(); g.police.on = false; const [x, z] = warp(-30, 110); if (me.inCar) me.leave(true); me.place(x, ground(x, z), z, 0); me.want.speed = 0; menu.show('title'); g.audio.score('title', { fade: 2 }); }
   if (window.claude?.hot?.snapshot) window.claude.hot.snapshot(save);
-  g.pickups.parcels(S.packs); title(); hud.f.v = 1; hud.fade(0, 1.4); load.classList.add('off'); setTimeout(() => load.remove(), 900);
+  g.pickups.parcels(S.packs); title(); g.update(1 / 60); dr?.step(1 / 60); g.finishCamera(1 / 60); if (!q.has('cold')) await warm(g).catch(e => console.error('warm', e)); hud.f.v = 1; hud.fade(0, 1.4); load.classList.add('off'); setTimeout(() => load.remove(), 900);
   let last = 0; const loop = t => { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; tick(dt); };
   const tick = g.tick = (dt, draw = true) => { menu.pad(); if (g.playing && !g.paused && !menu.open && (g.input.hit.pause || g.input.q.has('pause')) && !cine.on) { g.input.q.delete('pause'); A.pause(); } if (g.playing && !g.paused && g.input.hit.map && !cine.on) A.pause('map'); if (dr) { cine.on = false; } g.dr = dr; g.update(dt); if (dr) { dr.step(dt); g.finishCamera(dt); } touch.update(dt); if (draw && (!g.paused || g.frame % 6 === 0 || draw === 2)) g.render(dt); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); g.audio.pause(true); if (g.playing && !cine.on) A.pause(); } else if (!g.paused || cine.on) g.audio.pause(false); }); addEventListener('pagehide', save); addEventListener('pointerdown', () => { g.audio.unlock(); g.audio.pause(false); }, true);

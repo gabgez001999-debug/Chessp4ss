@@ -22,7 +22,9 @@ export class City {
   solid(x, y, z, hx, hy, hz, ry = 0, mat = 'stone', o) { this.solids.push({ x, y, z, hx, hy, hz, ry, mat, ...o }); }
   chunk(kind, k, o = {}) { if (k.n) this.chunks.push({ kind, k, ...o }); }
   light(x, y, z, r, color, p = 1) { this.lights.push({ x, y, z, r, color, p }); }
-  build() { this.streets(); this.terrain(); for (let j = 0; j < NS - 1; j++) for (let i = 0; i < NA - 1; i++) this.block(i, j); this.promenade(); this.harbour(); this.pier(); this.hills(); buildSets(this); return this; }
+  build() { this.streets(); this.terrain(); for (let j = 0; j < NS - 1; j++) for (let i = 0; i < NA - 1; i++) this.block(i, j); this.promenade(); this.harbour(); this.pier(); this.hills(); buildSets(this); this.pack(); return this; }
+  /** ground pieces that lie together become one: a third of the draw calls */
+  pack(cell = 235) { const cells = new Map(); this.chunks = this.chunks.filter(c => { if (c.kind !== 'ground' || c.tag) return true; const k = c.k; let x = 0, z = 0, a = 1e9, b = -1e9; for (let i = 0; i < k.n; i++) { x += k.P[i * 3]; z += k.P[i * 3 + 2]; a = Math.min(a, k.P[i * 3]); b = Math.max(b, k.P[i * 3]); } if (b - a > 300) return true; const id = Math.floor((x / k.n + 1000) / cell) * 100 + Math.floor((z / k.n + 1000) / cell); if (!cells.has(id)) cells.set(id, []); cells.get(id).push(c); return false; }); for (const L of cells.values()) { const k = L[0].k; for (const c of L.slice(1)) k.join(c.k); this.chunks.push(L[0]); } }
 
   // ------------------------------------------------------------ ground
   streets() {

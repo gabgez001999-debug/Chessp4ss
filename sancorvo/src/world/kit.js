@@ -11,6 +11,8 @@ const q8 = x => Math.max(0, Math.min(255, Math.round(x * 255)));
 export class Kit {
   constructor(cap = 2048) { this.n = 0; this.ni = 0; this.P = new Float32Array(cap * 3); this.N = new Int8Array(cap * 4); this.T = new Float32Array(cap * 2); this.C = new Uint8Array(cap * 4); this.I = new Uint8Array(cap * 4); this.X = new Uint32Array(cap * 2); this.cap = cap; this.m = null; this.stack = []; this.c = [255, 255, 255, 255]; this.i = [LAY.metal, 0, 0, 255]; this.uvs = 1; }
   grow() { const g = (k, s) => { const a = new this[k].constructor(this.cap * 2 * s); a.set(this[k]); this[k] = a; }; g('P', 3); g('N', 4); g('T', 2); g('C', 4); g('I', 4); this.cap *= 2; }
+  /** take over everything another kit has drawn */
+  join(k) { while (this.n + k.n > this.cap) this.grow(); const o = this.n, m = this.ni; this.P.set(k.P.subarray(0, k.n * 3), o * 3); this.N.set(k.N.subarray(0, k.n * 4), o * 4); this.T.set(k.T.subarray(0, k.n * 2), o * 2); this.C.set(k.C.subarray(0, k.n * 4), o * 4); this.I.set(k.I.subarray(0, k.n * 4), o * 4); if (m + k.ni > this.X.length) { const x = new Uint32Array((m + k.ni) * 2); x.set(this.X); this.X = x; } for (let i = 0; i < k.ni; i++) this.X[m + i] = k.X[i] + o; this.n += k.n; this.ni += k.ni; return this; }
   positions() { return this.P.slice(0, this.n * 3); }
   indices() { return this.X.slice(0, this.ni); }
   /** paint for the following faces: tile layer, tint, flag, seed */

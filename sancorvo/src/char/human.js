@@ -34,6 +34,25 @@ function geometry(pack, e, morphs) {
   return g;
 }
 
+const place = (p, i) => Math.round(p.getX(i) * 5000) + ',' + Math.round(p.getY(i) * 5000) + ',' + Math.round(p.getZ(i) * 5000);
+/** The jaw moves, the neck was modelled rigid: let the skin below follow the seam and fade out, so nothing tears open when somebody shouts. */
+function neck(geo, R = .075) {
+  const s = geo.skin, p = s?.attributes.position, seam = []; if (!p || s.morphAttributes.position) return; const at = new Map(); for (let i = 0; i < p.count; i++) at.set(place(p, i), i);
+  for (const k of ['head', 'mouth']) { const g = geo[k], q = g?.attributes.position; if (!g?.morphAttributes.position) continue; for (let i = 0; i < q.count; i++) if (at.has(place(q, i))) seam.push([g, i, q.getX(i), q.getY(i), q.getZ(i)]); } if (!seam.length) return;
+  const M = geo.head.morphAttributes, n = M.position.length, P = M.position.map(() => new Float32Array(p.count * 3)), N = M.position.map(() => new Float32Array(p.count * 3));
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let L = seam.map(e => [Math.hypot(e[2] - x, e[3] - y, e[4] - z), e]).filter(e => e[0] < R).sort((a, b) => a[0] - b[0]).slice(0, 4); if (!L.length) continue; if (L[0][0] < 3e-4) L = [L[0]]; const t = 1 - L[0][0] / R, f = t * t * (3 - 2 * t); let W = 0; for (const e of L) W += e[2] = 1 / (e[0] + 1e-4) ** 2;
+    for (const [, [g, j], w] of L) for (let m = 0; m < n; m++) { const a = g.morphAttributes.position[m].array, b = g.morphAttributes.normal[m].array; for (let c = 0; c < 3; c++) { P[m][i * 3 + c] += a[j * 3 + c] * w / W * f; N[m][i * 3 + c] += b[j * 3 + c] * w / W * f; } }
+  }
+  s.morphAttributes.position = P.map(a => new THREE.BufferAttribute(a, 3)); s.morphAttributes.normal = N.map(a => new THREE.BufferAttribute(a, 3)); s.morphTargetsRelative = true;
+}
+/** the part called mouth also holds strips of outer skin: only its largest piece is really inside */
+function inside(g) {
+  const p = g.attributes.position, ix = g.index, at = new Map(), up = [], root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, n = new Map(); for (let i = 0; i < p.count; i++) { const k = place(p, i); if (!at.has(k)) at.set(k, i); up[i] = at.get(k); }
+  for (let i = 0; i < ix.count; i += 3) { const a = root(ix.getX(i)); up[root(ix.getX(i + 1))] = a; up[root(ix.getX(i + 2))] = root(a); } for (let i = 0; i < p.count; i++) { const r = root(i); n.set(r, (n.get(r) || 0) + 1); }
+  const big = [...n].sort((a, b) => b[1] - a[1])[0][0], rim = new Uint8Array(p.count); for (let i = 0; i < p.count; i++) rim[i] = root(i) === big ? 0 : 1; g.setAttribute('rim', new THREE.BufferAttribute(rim, 1));
+}
+
 const SHELLS = 7;
 /** Stack copies of the hair mesh; the shader pushes them outwards and thins them into strands. */
 function shells(g, def, n) {
@@ -76,16 +95,28 @@ export function hairMaterial(map, wet, dent, len) {
   });
 }
 
+/** the stand-in that throws a hero's shadow: all solid parts in one mesh, corners closer than a cell melted together */
+function solid(geo) {
+  const P = [], S = [], W = [], I = [], cell = { hand: .011, head: .017 };
+  for (const k in geo) {
+    if (!/^(head|skin|hand|hair|wear)/.test(k)) continue; const { position: p, skinIndex: s, skinWeight: w } = geo[k].attributes, ix = geo[k].index, n = k === 'hair' ? ix.count / SHELLS : ix.count, c = cell[k.replace(/\d/, '')] || .022, seen = new Map(), to = new Int32Array(p.count).fill(-1);
+    const id = i => { if (to[i] >= 0) return to[i]; const key = Math.round(p.getX(i) / c) * 1e6 + Math.round(p.getY(i) / c) * 1e3 + Math.round(p.getZ(i) / c); let v = seen.get(key); if (v === undefined) { v = P.length / 3; seen.set(key, v); P.push(p.getX(i), p.getY(i), p.getZ(i)); S.push(s.getX(i), s.getY(i), s.getZ(i), s.getW(i)); W.push(w.getX(i), w.getY(i), w.getZ(i), w.getW(i)); } return to[i] = v; };
+    for (let i = 0; i < n; i += 3) { const a = id(ix.getX(i)), b = id(ix.getX(i + 1)), d = id(ix.getX(i + 2)); if (a !== b && b !== d && a !== d) I.push(a, b, d); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(S, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(W, 4)); g.setIndex(I); g.boundingSphere = geo.wear0?.boundingSphere ?? geo.skin.boundingSphere; return g;
+}
+const plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+
 class HumanModel {
   static async load(name) {
     const m = new HumanModel(); m.name = name;
     const pack = m.pack = await loadPack(dir + name + '.binz');
     m.def = new RigDef(pack.h.bones); m.def.grips = (await (grips ??= loadJSON(base + 'grips.json').catch(() => ({}))))[name]; m.morphs = pack.h.morphs; m.hero = !!pack.h.hero; m.lash = pack.h.lash; m.hairLen = pack.h.hairLen;
     m.geo = {}; for (const k in pack.h.prims) m.geo[k] = geometry(pack, pack.h.prims[k], m.morphs);
-    if (m.geo.hair && m.hero) m.geo.hair = shells(m.geo.hair, m.def, SHELLS);
+    if (m.geo.hair && m.hero) m.geo.hair = shells(m.geo.hair, m.def, SHELLS); if (m.hero) { m.geo.solid = solid(m.geo); const h = m.geo.hair, n = h.index.count / SHELLS, I = []; for (const s of [0, 2, 4, 6]) for (let i = 0; i < n; i++) I.push(h.index.getX(s * n + i)); const q = m.geo.hairLow = new THREE.BufferGeometry(); for (const k in h.attributes) q.setAttribute(k, h.attributes[k]); q.setIndex(I); q.boundingSphere = h.boundingSphere; q.boundingBox = h.boundingBox; }
     const t = {}, L = (k, f, o) => loadTex(dir + `${name}_${f}.webp`, o).then(x => { t[k] = x; });
     if (m.hero) {
-      const wears = Object.keys(m.geo).filter(k => k.startsWith('wear')); { const p = m.geo.teeth.attributes.position; let z = -9, lo = 9, hi = -9; for (let i = 0; i < p.count; i++) { z = Math.max(z, p.getZ(i)); lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); } m.oral = new THREE.Vector4(z, (lo + hi) / 2, .034, 0); } t.teeth = await (teethTex ??= loadTex(dir + 'teeth.webp'));
+      const wears = Object.keys(m.geo).filter(k => k.startsWith('wear')); { const p = m.geo.teeth.attributes.position; let z = -9, lo = 9, hi = -9; for (let i = 0; i < p.count; i++) { z = Math.max(z, p.getZ(i)); lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); } m.oral = new THREE.Vector4(z, (lo + hi) / 2, .034, 0); neck(m.geo); inside(m.geo.mouth); } t.teeth = await (teethTex ??= loadTex(dir + 'teeth.webp'));
       await Promise.all([L('head', 'head', { aniso: 8 }), L('headn', 'headn', { srgb: false }), L('hand', 'hand', { aniso: 8 }), L('handn', 'handn', { srgb: false }), L('skin', 'skin'), L('hair', 'hair'), L('eye', 'eye'), L('brow', 'brow'), L('lash', 'lash'),
         ...wears.flatMap(w => [L(w, w, { aniso: 8 }), L(w + 'n', w + 'n', { srgb: false })])]);
     } else await Promise.all([L('atlas', 'atlas'), L('atlasn', 'atlasn', { srgb: false })]);
@@ -121,7 +152,7 @@ export class Human {
     const t = this.model.tex, { wet, dent, flush } = this;
     const P = o => new THREE.MeshPhysicalMaterial(o), S = o => new THREE.MeshStandardMaterial(o);
     // little light gets behind the lips
-    const oral = { uniforms: { uOral: { value: this.model.oral } }, vertPars: 'varying vec3 vBind;', vertBegin: 'vBind = position;', fragPars: 'varying vec3 vBind; uniform vec4 uOral;', frag: '{ float inM = (1. - smoothstep(.030, .040, abs(vBind.x))) * (1. - smoothstep(.034, .046, abs(vBind.y - uOral.y))); float z = smoothstep(uOral.x - uOral.z, uOral.x + .001, vBind.z); diffuseColor.rgb *= mix(1., .05 + .95 * z * z, inM); }' };
+    const oral = { uniforms: { uOral: { value: this.model.oral } }, vertPars: 'varying vec3 vBind; attribute float rim;', vertBegin: 'vBind = position + vec3(rim * 9., 0., 0.);', fragPars: 'varying vec3 vBind; uniform vec4 uOral;', frag: '{ float inM = (1. - smoothstep(.030, .040, abs(vBind.x))) * (1. - smoothstep(.034, .046, abs(vBind.y - uOral.y))); float z = smoothstep(uOral.x - uOral.z, uOral.x + .001, vBind.z); diffuseColor.rgb *= mix(1., .05 + .95 * z * z, inM); }' };
     const skin = (map, n) => {
       const m = P({ map, roughness: .47, metalness: 0, specularIntensity: .72, envMapIntensity: .8 });
       return patch(m, { dents: dent, skin: true, wet, flush, key: n ? 'n' : '', uniforms: n && { skinN: { value: n } }, fragPars: n && 'uniform sampler2D skinN;', replace: n && { '#include <roughnessmap_fragment>': SKIN_ROUGH, '#include <normal_fragment_maps>': SKIN_NORM } });
@@ -134,8 +165,16 @@ export class Human {
     this.add('tongue', patch(P({ color: 0xa5504c, roughness: .4, envMapIntensity: .4 }), { key: 'tongue', ...oral }), { cast: false });
     this.add('brow', patch(S({ map: t.brow, transparent: true, depthWrite: false, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { key: 'brow', dents: dent }), { cast: false, order: 1 });
     this.add('lash', patch(S({ map: t.lash, color: 0x0c0908, transparent: true, opacity: this.model.lash ?? .8, depthWrite: false, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .2 }), { key: 'lash', dents: dent }), { cast: false, order: 3 });
-    this.add('hair', hairMaterial(t.hair, wet, dent, this.model.hairLen ?? .012));
+    this.hair = this.add('hair', hairMaterial(t.hair, wet, dent, this.model.hairLen ?? .012)); this.throwers = this.meshes.filter(m => m.castShadow); this.inner = this.meshes.filter(m => /teeth|tongue|cornea|lash/.test(m.name)); this.outer = this.meshes.filter(m => /^(eye|brow)$/.test(m.name));
+    this.solid = this.add('solid', plain, { receive: false }); this.solid.visible = false; this.meshes.pop(); this.level = 2;
   }
+  /** shadow: 0 on screen, 1 none, 2 stand-in, 3 the real thing */
+  caster(m) {
+    if (this.solid) { this.solid.visible = m === 2; if (m) for (const x of this.throwers) x.castShadow = m === 3; return; }
+    const l = this.model.geo.body.lods; if (!m) this.body.geometry = l[Math.min(this.lod, l.length - 1)]; else { this.body.castShadow = m > 1 && this.lod < 2; if (m === 2) this.body.geometry = l[1]; }
+  }
+  /** heroes: 2 whole face, 1 eyes only, 0 seen from behind or far away */
+  detail(n) { if (this.level === n || !this.solid) return; this.level = n; for (const m of this.inner) m.visible = n > 1; for (const m of this.outer) m.visible = n > 0; this.hair.geometry = n > 1 ? this.model.geo.hair : this.model.geo.hairLow; }
   buildCrowd() {
     const t = this.model.tex; this.tint = [new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1)]; this.lod = 0;
     const m = new THREE.MeshPhysicalMaterial({ map: t.atlas, normalMap: t.atlasn, roughness: .82, specularIntensity: .55, alphaTest: .42, side: THREE.DoubleSide });
@@ -144,7 +183,7 @@ export class Human {
       replace: { '#include <map_fragment>': '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.), uTint[0], vRegion.r) * mix(vec3(1.), uTint[1], vRegion.g) * mix(vec3(1.), uTint[2], vRegion.b);', '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(roughness, .5, vRegion.a);' } }));
   }
   /** 0 = close, 1 = mid, 2 = far */
-  setLod(i) { const l = this.model.geo.body?.lods; if (!l || this.lod === i) return; this.lod = i; this.body.geometry = l[Math.min(i, l.length - 1)]; this.body.castShadow = i < 2; }
+  setLod(i) { const l = this.model.geo.body?.lods; if (!l || this.lod === i) return; this.lod = i; this.body.geometry = l[Math.min(i, l.length - 1)]; }
   /** Push face weights to the GPU. */
   updateFace() {
     const n = this.model.morphs;

@@ -24,6 +24,7 @@ const BEND_N = `
   vBend = 0.; { vec3 hp = position, hn = objectNormal; hinge(hp, hn, int(info.y + .5)); 
   if (uDmg > 0.) { vec3 t = normalize(abs(hn.y) < .9 ? cross(hn, vec3(0., 1., 0.)) : vec3(1., 0., 0.)), b = cross(hn, t); vec3 p0 = bent(hp), p1 = bent(hp + t * .03), p2 = bent(hp + b * .03); vec3 q = cross(p1 - p0, p2 - p0); vBend = length(p0 - hp); if (vBend > 1e-4) hn = normalize(q); bentP = p0; } else bentP = hp; objectNormal = hn; }`;
 
+const WM = new THREE.Matrix4(), NIL = new THREE.Matrix4().makeScale(0, 0, 0);
 const cache = new Map(); export const loadCar = n => { if (!cache.has(n)) cache.set(n, CarModel.load(n)); return cache.get(n); };
 export class CarModel {
   static async load(name) {
@@ -97,7 +98,7 @@ export class CarLook {
     for (const k in model.geo) for (const g of model.geo[k]) if (!g.attributes.uv2x) g.setAttribute('uv2x', g.attributes.uv || new THREE.BufferAttribute(new Int16Array(g.attributes.position.count * 2).fill(-1), 2, true));
     const M = (g, mat) => { const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; return o; };
     this.body = M(model.geo.body[0], mk('body', true)); this.body.customDepthMaterial = depth(1); this.group.add(this.body); this.mWheel = mk('wheel', false);
-    this.wheels = [0, 1, 2, 3].map(i => { const g = new THREE.Group(), w = M(model.geo.wheel[0], this.mWheel); g.add(w); g.spin = w; const left = i % 2 === 0; w.rotation.order = 'YXZ'; if (!left) w.rotation.y = Math.PI; g.position.set((left ? 1 : -1) * h.track, h.r, h.axle[i < 2 ? 0 : 1]); this.group.add(g); return g; });
+    this.wheels = [0, 1, 2, 3].map(i => { const g = new THREE.Group(), w = g.spin = new THREE.Object3D(); const left = i % 2 === 0; w.rotation.order = 'YXZ'; if (!left) w.rotation.y = Math.PI; g.position.set((left ? 1 : -1) * h.track, h.r, h.axle[i < 2 ? 0 : 1]); return g; }); this.tyres = new THREE.InstancedMesh(model.geo.wheel[0], this.mWheel, 4); this.tyres.castShadow = this.tyres.receiveShadow = true; this.tyres.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, h.r, (h.axle[0] + h.axle[1]) / 2), Math.hypot((h.axle[0] - h.axle[1]) / 2 + h.r, h.track + .3) + .1); this.group.add(this.tyres); this.turnWheels();
     this.steer = new THREE.Group(); this.steer.position.set(...h.wheel); this.steer.rotation.set(h.tilt, 0, 0); this.sw = M(model.geo.steer[0], this.mWheel); this.sw.castShadow = false; this.steer.add(this.sw); this.group.add(this.steer);
     const gm = new THREE.MeshPhysicalMaterial({ color: 0x0b1013, roughness: .04, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.25 });
     patch(gm, { key: 'carglass', uniforms: u, vertPars: DEFORM + vp + 'attribute vec2 uv2x; vec3 bentP;\n', fragPars: vp + 'varying float vBend; uniform vec4 uCrack[3]; uniform float uGone[7]; uniform vec4 uLamp, uSmash; uniform float uDmg;\nfloat ch(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }',
@@ -109,7 +110,9 @@ export class CarLook {
         '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(roughness, .6, crack);' }, end: 'vec3 sp = outgoingLight - totalDiffuse; float sl = clamp(max(sp.r, max(sp.g, sp.b)), 0., 1.); float al = clamp(diffuseColor.a + sl * .8, 0., 1.); outgoingLight = (totalDiffuse * diffuseColor.a + sp) / max(al, .02); diffuseColor.a = al;' });
     this.glass = new THREE.Mesh(model.geo.glass[0], gm); this.glass.renderOrder = 4; this.group.add(this.glass);
   }
-  setLod(i) { if (i === this.lod) return; this.lod = i; const g = this.model.geo; this.body.geometry = g.body[i]; this.glass.geometry = g.glass[i]; for (const w of this.wheels) w.spin.geometry = g.wheel[i]; this.sw.visible = i < 2; }
+  setLod(i) { if (i === this.lod) return; this.lod = i; const g = this.model.geo; this.body.geometry = g.body[i]; this.glass.geometry = g.glass[i]; this.tyres.geometry = g.wheel[i]; this.sw.visible = i < 1; }
+  /** the four wheels as one draw */
+  turnWheels() { this.wheels.forEach((w, i) => { if (!w.visible) { this.tyres.setMatrixAt(i, NIL); return; } w.updateMatrix(); w.spin.updateMatrix(); this.tyres.setMatrixAt(i, WM.multiplyMatrices(w.matrix, w.spin.matrix)); }); this.tyres.instanceMatrix.needsUpdate = true; }
   /** 0..1 per panel, see PART */
   setOpen(p, t) { this.open[p] = t; const s = this.HA[p].w, max = p <= 4 ? 1.12 : p === 5 ? .95 : 1.05; if (this.HP[p].w < 50) this.HP[p].w = t * max * s; }
   drop(p) { this.HP[p].w = 99; }
