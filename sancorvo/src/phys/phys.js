@@ -18,6 +18,8 @@ export class Phys {
   tag(col, t) { this.tags.set(col.handle, t); return col; }
   tagOf(col) { return col ? this.tags.get(col.handle) : null; }
   /** ground meshes: [{pos:Float32Array, idx:Uint32Array}] */
+  /** a solid block that belongs to a scene; call the result to take it away again */
+  block(x, y, z, hx, hy, hz, ry = 0, mat = 'wood') { const c = this.tag(this.w.createCollider(RP.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) }).setFriction(.8).setCollisionGroups(mask(G.WORLD, ALL))), { kind: 'solid', mat }); return () => { this.tags.delete(c.handle); this.w.removeCollider(c, false); }; }
   ground(list) { for (const { pos, idx } of list) { const d = RP.ColliderDesc.trimesh(pos, idx, RP.TriMeshFlags.FIX_INTERNAL_EDGES); d.setFriction(.9).setCollisionGroups(mask(G.WORLD, ALL)); this.tag(this.w.createCollider(d), { kind: 'ground' }); } }
   solids(list) {
     for (const s of list) { if (s.deck && s.hy < .02) continue; const d = s.hull ? RP.ColliderDesc.convexHull(new Float32Array(s.hull.flat())) : s.round ? RP.ColliderDesc.cylinder(s.hy, s.hx) : RP.ColliderDesc.cuboid(s.hx, s.hy, s.hz), h = s.ry / 2, r = (s.rx || 0) / 2; d.setTranslation(s.x, s.y, s.z); d.setRotation(s.rx ? { x: Math.sin(r) * Math.cos(h), y: Math.sin(h) * Math.cos(r), z: -Math.sin(h) * Math.sin(r), w: Math.cos(h) * Math.cos(r) } : { x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) }); d.setFriction(s.deck || s.ramp ? .9 : .45).setRestitution(.05).setCollisionGroups(mask(G.WORLD, ALL)); s.col = this.tag(this.w.createCollider(d), { kind: 'solid', mat: s.mat, ref: s }); if (s.off) s.col.setEnabled(false); }
