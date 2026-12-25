@@ -1,0 +1,11 @@
+// Compares every piece of street furniture with its collision body: how far does the picture stick out, how much empty air is solid? (cm, at several heights)
+import './noderig.mjs'; import { MODELS, HIT } from '../../src/world/props.js'; import { FLORA } from '../../src/world/flora.js'; import { Kit } from '../../src/world/kit.js';
+const H = [.12, .3, .45, .7, 1, 1.4, 1.8];
+for (const t in HIT) {
+  const [hx, hy, hz] = HIT[t], round = hx === hz && hy > hx * 1.2; let P, X; if (MODELS[t]) { const k = new Kit(512); MODELS[t](k); P = k.positions(); X = k.indices(); } else if (FLORA[t]) { const g = FLORA[t].g(0); P = g.attributes.position.array; X = g.index.array; } else { console.log(t, 'no model'); continue; }
+  const row = []; let bad = 0; for (const h of H) { const S = []; for (let i = 0; i < X.length; i += 3) { const v = [0, 1, 2].map(j => [P[X[i + j] * 3], P[X[i + j] * 3 + 1], P[X[i + j] * 3 + 2]]), c = []; for (let j = 0; j < 3; j++) { const a = v[j], b = v[(j + 1) % 3]; if ((a[1] > h) !== (b[1] > h)) { const k = (h - a[1]) / (b[1] - a[1]); c.push([a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k]); } } if (c.length === 2) S.push(c); }
+    const solid = h < 2 * hy, name = 'h' + h; if (!S.length) { if (solid && h < 2 * hy - .06) { row.push(name + ' air is solid'); bad++; } continue; }
+    let out = 0, air = 9; const R = 32; for (let q = 0; q < R; q++) { const an = q / R * 6.283, dx = Math.sin(an), dz = Math.cos(an); let far = 0; for (const [a, b] of S) { const ex = b[0] - a[0], ez = b[1] - a[1], d = dx * ez - dz * ex; if (Math.abs(d) < 1e-9) continue; const t0 = (a[0] * ez - a[1] * ex) / d, u = (a[0] * dz - a[1] * dx) / d; if (t0 > 0 && u >= 0 && u <= 1) far = Math.max(far, t0); } const box = round ? hx : Math.min(hx / Math.max(1e-6, Math.abs(dx)), hz / Math.max(1e-6, Math.abs(dz))); if (!solid) { out = Math.max(out, far); continue; } if (far) { out = Math.max(out, far - box); air = Math.min(air, far - box); } else air = Math.min(air, -box); }
+    row.push(`${name} ${solid ? '' : '(above) '}out ${(out * 100).toFixed(0)} air ${solid ? (-air * 100).toFixed(0) : '-'}`); if (out > .06 || solid && -air > .12) bad++; }
+  console.log((bad ? '!! ' : 'ok ') + t.padEnd(9), HIT[t].slice(0, 3).join('x').padEnd(14), row.join(' | '));
+}

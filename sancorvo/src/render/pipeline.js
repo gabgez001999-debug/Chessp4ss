@@ -43,7 +43,7 @@ export class Pipeline {
         vec3 col; float bl = max(blur, 0.);
         if (bl > .001 || radial > .001) { float z = viewZ(uv); vec3 vp = viewPos(uv, z); vec4 pp = uRe * vec4(vp, 1.); vec2 pu = pp.xy / pp.w * .5 + .5; vec2 v = clamp((uv - pu) * bl, -.05, .05) + (uv - .5) * radial * smoothstep(.05, .5, length(uv - .5)) * smoothstep(1.5, 9., z); float j = h(gl_FragCoord.xy + time) - .5; vec3 s = vec3(0.); float w = 0.; for (int i = 0; i < 8; i++) { float a = (float(i) + j) / 8. - .5; vec3 q = min(S(uv - v * a), vec3(40.)); s += q; w += 1.; } col = s / w; }
         else col = S(uv);
-        if (ca > 0.) { vec2 k = c * dot(c, c) * ca * .022; col.r = mix(col.r, S(uv - k).r, .85); col.b = mix(col.b, S(uv + k).b, .85); }
+        if (ca > 0.) { vec2 k = c * dot(c, c) * ca * .022; vec3 s0 = S(uv); float m = exp(-dot(abs(col - s0), vec3(3.))); col.r += (S(uv - k).r - s0.r) * .85 * m; col.b += (S(uv + k).b - s0.b) * .85 * m; }
         vec3 b = texture(tBloom, uv).rgb; col = col + b * bloom * .22;
         // lens ghosts and a halo from the sun
         if (sunS.z > .001) { vec2 s = sunS.xy, d = s - .5; vec3 g = vec3(0.); for (int i = 0; i < 5; i++) { float k = -.35 - float(i) * .38; vec2 q = (uv - .5 - d * k) * vec2(aspect, 1.); float r = .03 + .035 * h(vec2(float(i), 2.)); float m = smoothstep(r, r * .86, length(q)) * (.25 + .75 * smoothstep(r * .5, r, length(q))); g += m * mix(vec3(1., .55, .25), vec3(.3, .7, 1.), h(vec2(float(i), 5.))) * .05; } vec2 q = (uv - s) * vec2(aspect, 1.); float an = atan(q.y, q.x), l = length(q); g += vec3(1., .75, .5) * (exp(-l * 5.5) * .35 + exp(-abs(q.y) * 60.) * exp(-abs(q.x) * 2.2) * .28 + pow(max(sin(an * 7. + .4), 0.), 24.) * exp(-l * 6.) * .22); col += g * sunS.z * sunS.w; }

@@ -12,5 +12,5 @@ exports.open = async (url, w = 1000, h = 1000, o = {}) => {
 if (require.main === module) (async () => {
   const [, , out, url, w, h, js] = process.argv; const t0 = Date.now(); const x = await exports.open(url, +w || 1000, +h || 1000);
   try { await Promise.race([x.p.waitForFunction('window.READY', null, { timeout: +process.env.WAIT || 35000 }), (async () => { while (!x.log.some(l => l.startsWith('PAGEERROR'))) await new Promise(f => setTimeout(f, 200)); throw new Error('page error'); })()]); if (js) console.log(await x.p.evaluate(js)); await x.p.screenshot({ path: out }); } catch (e) { console.log('ERR', e.message.slice(0, 400)); }
-  console.log(x.log.slice(0, 14).join('\n')); console.log('ms', Date.now() - t0); await Promise.race([x.close(), new Promise(f => setTimeout(f, 1500))]); process.exit(0);
+  console.log(x.log.slice(0, +process.env.LOGS || 14).join('\n')); console.log('ms', Date.now() - t0); await Promise.race([x.close(), new Promise(f => setTimeout(f, 1500))]); process.exit(0);
 })();

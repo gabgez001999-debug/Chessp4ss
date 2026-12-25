@@ -17,5 +17,7 @@ export class World {
     return this;
   }
   makeWater(renderer, sky) { const k = this.mapK, bed = bedTexture((x, z) => terrain(...unwarp(x, z)), k.x, k.y, 1 / k.z); return this.water = new Water(renderer, bed, k, sky.u); }
+  /** the warehouse on Pier 9 before and after the fire: picture and colliders together */
+  burn(on) { this.tags.hall.visible = !on; this.tags.burnt.visible = !!on; for (const s of this.city.solids) if (s.set) s.col?.setEnabled(on ? s.set === 'burnt' : s.set === 'hall'); }
   update(dt, cam, force) { this.props.update(cam, force); this.wheel.update(dt); }
 }

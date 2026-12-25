@@ -5,7 +5,7 @@ import { worldMaterial } from '../render/tiles.js';
 import { FLORA, leafMaterial } from './flora.js';
 import { TAU, clamp } from '../core/m.js';
 import { HIT } from './hit.js';
-export { HIT };
+export { HIT, P as MODELS };
 
 const M = LAY.metal, P = {};
 P.lamp = k => { k.mat(LAY.concrete, 0xa8a49a); k.cyl(.16, .15, .18, 8); k.mat(M, 0x2c3136); k.cyl(.10, .055, 6.4, 8, ''); k.tube([[0, 6.3, 0], [0, 6.75, .22], [0, 6.92, .8], [0, 6.92, 1.6]], .045, 6); k.box(0, 6.86, 1.9, .26, .12, .72, 'fblrt'); k.mat(M, 0xffd9a0, FLAG.NIGHT); k.quad([-.11, 6.855, 1.6], [.11, 6.855, 1.6], [.11, 6.855, 2.2], [-.11, 6.855, 2.2]); };
@@ -22,7 +22,7 @@ P.planter = k => { k.mat(LAY.concrete, 0xe4ded2); k.lathe([[.55, 0], [.72, .55],
 P.bollard = k => { k.mat(M, 0x24282c); k.cyl(.09, .08, .8, 8); k.mat(M, 0xffe0b0, FLAG.NIGHT); k.at(0, .8, 0); k.cyl(.075, .075, .10, 8); k.pop(); };
 P.dockpost = k => { k.mat(M, 0x2a2622); k.lathe([[.28, 0], [.2, .08], [.17, .4], [.30, .5], [.30, .62], [.001, .68]], 10); };
 P.parasol = k => { k.mat(M, 0xe8e4da); k.cyl(.03, .025, 2.2, 6, ''); k.at(0, 0, 0, 0, .12); for (let i = 0; i < 8; i++) { k.mat(LAY.fabric, i & 1 ? 0xf6f2e8 : 0xe0402f); const a = i / 8 * TAU, b = (i + 1) / 8 * TAU, p = a => [Math.sin(a) * 1.35, 1.95, Math.cos(a) * 1.35]; const t = [0, 2.42, 0], A = p(a), B = p(b); k.quad(A, B, t, t); k.quad(B, A, t, t); } k.pop(); k.mat(LAY.fabric, 0x2f9fc0); k.box(1.1, .01, .3, .8, .03, 1.8); };
-P.lounger = k => { k.mat(LAY.planks, 0xffffff); for (let i = 0; i < 9; i++) k.box(0, .3, -.5 + i * .14, .62, .03, .11, 'fblrtd'); k.at(0, .31, -.55, 0, -.7); for (let i = 0; i < 5; i++) k.box(0, 0, -.12 - i * .14, .62, .03, .11, 'fblrtd'); k.pop(); for (const x of [-.28, .28]) for (const z of [-.45, .6]) k.box(x, 0, z, .05, .3, .05); k.mat(LAY.fabric, 0x3fb0a8); k.box(0, .33, .1, .55, .02, 1.1, 'fblrt'); };
+P.lounger = k => { k.at(0, 0, .19); k.mat(LAY.planks, 0xffffff); for (let i = 0; i < 9; i++) k.box(0, .3, -.5 + i * .14, .62, .03, .11, 'fblrtd'); k.at(0, .31, -.55, 0, .7); for (let i = 0; i < 5; i++) k.box(0, 0, -.12 - i * .14, .62, .03, .11, 'fblrtd'); k.pop(); for (const x of [-.28, .28]) for (const z of [-.45, .6]) k.box(x, 0, z, .05, .3, .05); k.mat(LAY.fabric, 0x3fb0a8); k.box(0, .33, .1, .55, .02, 1.1, 'fblrt'); k.pop(); };
 P.cone = k => { k.mat(M, 0x22252a); k.box(0, 0, 0, .42, .04, .42); k.mat(M, 0xff5a14); k.lathe([[.16, .04], [.105, .30]], 10); k.mat(M, 0xf4f4f0); k.lathe([[.105, .30], [.075, .45]], 10); k.mat(M, 0xff5a14); k.lathe([[.075, .45], [.03, .70], [.001, .71]], 10); };
 P.barrier = k => { for (let i = 0; i < 6; i++) { k.mat(M, i & 1 ? 0xf2f2ee : 0xe2401f); k.box(-1.0 + i * .4, .72, 0, .4, .28, .04, 'fblrtd'); k.box(-1.0 + i * .4, .30, 0, .4, .22, .04, 'fblrtd'); } k.mat(M, 0x55595d); for (const s of [-1, 1]) { k.box(s, 0, 0, .06, 1.05, .06); k.box(s, 0, 0, .08, .05, .7); } k.mat(M, 0xffb020, FLAG.BLINK, 40); for (const s of [-1, 1]) { k.at(s, 1.12, 0); k.ball(.09, 8); k.pop(); } };
 P.crate = k => { k.mat(LAY.planks, 0xe8d8b8); k.box(0, 0, 0, .9, .8, .9, 'fblrtd'); k.mat(LAY.planks, 0xb09a78); for (const s of [-1, 1]) for (const y of [0, .7]) { k.box(0, y, s * .455, .94, .1, .03, 'fblrtd'); k.box(s * .455, y, 0, .03, .1, .94, 'fblrtd'); } };
