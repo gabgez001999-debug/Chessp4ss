@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset="utf-8"><title>dev: car</title><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="module">
+// ?name=gt&views=34,-145,90,top&color=.. &open=1 &hit=1
+import * as THREE from '../../vendor/three.js';
+import { loadCar, CarLook } from '../../src/veh/carmodel.js';
+import { U } from '../../src/render/common.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .9;
+const s = new THREE.Scene(); s.fog = new THREE.Fog(0, 1, 2); U.uFogDen.value = 0; const es = new THREE.Scene();
+es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 64, 32), new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){vec3 d=normalize(p);float t=d.y;vec3 c=mix(vec3(1.05,.85,.68),vec3(.25,.42,.85),smoothstep(0.,.55,t));float b=step(t,.10+.10*fract(sin(floor(atan(d.x,d.z)*7.)*12.9)*43.7));c=mix(c,vec3(.20,.19,.20),b*step(0.,t));c=mix(c,vec3(.16,.15,.145),smoothstep(0.,-.03,t));c+=vec3(14.,11.,8.)*smoothstep(.96,.99,dot(d,normalize(vec3(.6,.55,.5))));gl_FragColor=vec4(c,1.);}' })));
+s.environment = new THREE.PMREMGenerator(r).fromScene(es, 0, .1, 100).texture; s.environmentIntensity = .9; s.background = new THREE.Color(.34, .37, .41);
+const sun = new THREE.DirectionalLight(0xffe2c0, 3.2); sun.position.set(6, 7, 5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 22 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .015; s.add(sun);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x4a4c50, roughness: .8 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl);
+const m = await loadCar(q.get('name') || 'sedan'), c = new CarLook(m, { color: '#' + (q.get('color') || '8a1c1c'), livery: +(q.get('livery') || 0), plate: 3 }); s.add(c.group); if (q.get('lod')) c.setLod(+q.get('lod'));
+if (q.get('open')) for (const k in m.h.hinge) c.setOpen(+k, +q.get('open')); if (q.get('lamp')) c.u.uLamp.value.set(1, 1, +q.get('lamp') > 1 ? 1 : 0, 0); if (q.get('strobe')) c.u.uStrobe.value.set(1, 1, 0);
+if (q.get('hit')) { c.hit(new THREE.Vector3(.6, .55, 2.3), new THREE.Vector3(-.12, .04, -.52).multiplyScalar(+q.get('hit')), .8); c.hit(new THREE.Vector3(.95, .6, -.4), new THREE.Vector3(-.30, 0, 0).multiplyScalar(+q.get('hit')), .7); c.u.uCrack.value[0].set(.35, 1.2, .7, .9); c.u.uGone.value[3] = 1; }
+c.wheels[0].rotation.y = c.wheels[1].rotation.y = .3; const V = (q.get('views') || '34,-145,90,0').split(','), n = V.length, cols = n > 1 ? 2 : 1, rows = Math.ceil(n / cols), cam = new THREE.PerspectiveCamera(+(q.get('fov') || 26), (W / cols) / (H / rows), .05, 100); r.setScissorTest(true); window.c = c;
+V.forEach((v, i) => { const a = +v.split(':')[0] * Math.PI / 180, D = +(v.split(':')[1] || 9.5), y = +(v.split(':')[2] || 1.7), ty = +(v.split(':')[3] || .62), tz = +(v.split(':')[4] || 0), tx = +(v.split(':')[5] || 0); cam.position.set(tx + Math.sin(a) * D, y, tz + Math.cos(a) * D); cam.lookAt(tx, ty, tz); const x = (i % cols) * W / cols, yy = (rows - 1 - Math.floor(i / cols)) * H / rows; r.setViewport(x, yy, W / cols, H / rows); r.setScissor(x, yy, W / cols, H / rows); r.render(s, cam); });
+window.READY = 1;
+</script>

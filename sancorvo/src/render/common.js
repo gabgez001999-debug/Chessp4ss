@@ -51,7 +51,7 @@ void dents(inout vec3 p, inout vec3 n){ vDent = 0.;
 
 /** Dent slots for one body: contact point + radius, push direction + depth (metres). */
 export const DENTS = 6;
-export const makeDents = () => ({ uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4()) }, uDentD: { value: Array.from({ length: DENTS }, () => new THREE.Vector4()) } });
+export const makeDents = () => ({ uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDentD: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
 
 const SKIN_F = `
 uniform float uFlush;
