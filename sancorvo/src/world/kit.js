@@ -11,6 +11,8 @@ const q8 = x => Math.max(0, Math.min(255, Math.round(x * 255)));
 export class Kit {
   constructor(cap = 2048) { this.n = 0; this.ni = 0; this.P = new Float32Array(cap * 3); this.N = new Int8Array(cap * 4); this.T = new Float32Array(cap * 2); this.C = new Uint8Array(cap * 4); this.I = new Uint8Array(cap * 4); this.X = new Uint32Array(cap * 2); this.cap = cap; this.m = null; this.stack = []; this.c = [255, 255, 255, 255]; this.i = [LAY.metal, 0, 0, 255]; this.uvs = 1; }
   grow() { const g = (k, s) => { const a = new this[k].constructor(this.cap * 2 * s); a.set(this[k]); this[k] = a; }; g('P', 3); g('N', 4); g('T', 2); g('C', 4); g('I', 4); this.cap *= 2; }
+  positions() { return this.P.slice(0, this.n * 3); }
+  indices() { return this.X.slice(0, this.ni); }
   /** paint for the following faces: tile layer, tint, flag, seed */
   mat(layer, color = 0xffffff, flag = 0, seed = 0) { C.set(color); const s = Math.sqrt; this.c = [q8(s(C.r)), q8(s(C.g)), q8(s(C.b)), 255]; this.i = [layer, seed, flag, 255]; return this; }
   push(m) { this.stack.push(this.m); this.m = this.m ? this.m.clone().multiply(m) : m.clone(); return this; }

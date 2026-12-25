@@ -64,7 +64,7 @@ export class Animator {
    * Play a clip on top of locomotion. o: {fade, out, rate, mask, from, to, hold, end}
    */
   play(name, o = {}) {
-    const c = clips[name]; if (!c) return null; const a = { c, name, t: o.from ?? 0, rate: o.rate ?? 1, w: 0, tw: o.weight ?? 1, fade: o.fade ?? .15, out: o.out ?? .22, mask: o.mask ? MASK[o.mask] : null, to: o.to ?? c.dur, hold: o.hold ?? false, end: o.end, loop: o.loop ?? c.loop, done: false, root: o.root ?? false, k: o.key };
+    const c = clips[name]; if (!c) return null; const a = { c, name, t: o.from ?? 0, rate: o.rate ?? 1, w: 0, tw: o.weight ?? 1, fade: o.fade ?? .15, out: o.out ?? .22, mask: o.mask ? MASK[o.mask] : null, to: o.to ?? c.dur, hold: o.hold ?? false, end: o.end, loop: o.loop ?? c.loop, done: false, root: o.root ?? false, flat: o.flat ?? false, k: o.key };
     if (!o.add) for (const b of this.acts) if (!!b.mask === !!a.mask) { b.stop = true; b.out = a.fade; }
     this.acts.push(a); return a;
   }
@@ -90,18 +90,22 @@ export class Animator {
       const a = this.acts[i]; a.t += dt * a.rate; const past = !a.loop && a.t >= a.to;
       if (past && !a.done) { a.done = true; a.end?.(); if (!a.hold) a.stop = true; }
       a.w = a.stop ? a.w - dt / Math.max(a.out, .01) : Math.min(a.tw, a.w + dt / Math.max(a.fade, .001)); if (a.w <= 0 && a.stop) { this.acts.splice(i--, 1); continue; }
-      a.c.sample(a.loop ? a.t : Math.min(a.t, a.to), T); if (a.root) { T.r[0] = T.r[2] = 0; } B.mix(T, ease(clamp(a.w)), a.mask);
+      a.c.sample(a.loop ? a.t : Math.min(a.t, a.to), T); if (a.root) { T.r[0] = T.r[2] = 0; } if (a.flat) T.r[1] = HIP; B.mix(T, ease(clamp(a.w)), a.mask);
     }
     this.extra?.(B, dt);
     const m = this.map; for (let i = 0; i < NB; i++) { const o = m[i] * 4, s = i * 4; lq[o] = B.q[s]; lq[o + 1] = B.q[s + 1]; lq[o + 2] = B.q[s + 2]; lq[o + 3] = B.q[s + 3]; }
-    rig.root[0] = B.r[0] * this.k; rig.root[1] = B.r[1] * this.k; rig.root[2] = B.r[2] * this.k + def.bind[2] * 0;
+    const sn = this.snap; let sk = 0; if (sn) { sn.t += dt / sn.d; if (sn.t >= 1) this.snap = null; else { sk = 1 - ease(sn.t); qBlend(lq, sn.q, sk, def.n); } }
+    rig.root[0] = B.r[0] * this.k; rig.root[1] = B.r[1] * this.k; rig.root[2] = B.r[2] * this.k; if (sk) for (let i = 0; i < 3; i++) rig.root[i] += (sn.r[i] - rig.root[i]) * sk;
     this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.doLook(dt); this.post?.(dt); this.doHands(dt); rig.twist(); rig.write();
   }
+  /** freeze the current pose and blend out of it over d seconds */
+  freeze(d = .35) { this.snap = { q: this.rig.lq.slice(), r: this.rig.root.slice(), t: 0, d }; return this.snap; }
   /** local extra rotation (axis angle in parent space) */
   add(b, x, y, z, a) { const o = this.i(b) * 4, l = this.rig.lq; qAxis(Q, 0, x, y, z, a); qMul(Q, 4, Q, 0, l, o); l[o] = Q[4]; l[o + 1] = Q[5]; l[o + 2] = Q[6]; l[o + 3] = Q[7]; }
   procedural(dt) {
     const t = this.time, br = Math.sin(t * (1.6 + this.breath * .5)) * .012 * this.breath; this.add('chest', 1, 0, 0, -br); this.add('clavL', 0, 0, 1, br * 1.2); this.add('clavR', 0, 0, 1, -br * 1.2); this.add('neck1', 1, 0, 0, br * .7);
     if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF);
+    const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { fl.v[i] += (-fl.x[i] * 210 - fl.v[i] * 17) * dt; fl.x[i] += fl.v[i] * dt; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
     if (this.legYaw) { this.add('hips', 0, 1, 0, this.legYaw); this.add('spine1', 0, 1, 0, -this.legYaw * .5); this.add('spine2', 0, 1, 0, -this.legYaw * .5); }
     if (this.crouch > .001) { this.rig.root[1] -= this.crouch * .42 * this.k; this.add('spine1', 1, 0, 0, this.crouch * .35); this.add('chest', 1, 0, 0, this.crouch * .15); }
   }
@@ -176,6 +180,7 @@ export class Animator {
     }
   }
 }
+const qBlend = (a, b, k, n) => { for (let i = 0; i < n; i++) qNlerp(a, i * 4, a, i * 4, b, i * 4, k); };
 const q5 = new THREE.Quaternion(), q6 = new THREE.Quaternion();
 const norm = (x, y, z) => { const l = 1 / Math.hypot(x, y, z); return [x * l, y * l, z * l]; };
 /** Quaternion of a grip frame from its palm normal and finger direction (world or model space). */

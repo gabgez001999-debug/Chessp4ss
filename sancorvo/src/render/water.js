@@ -6,15 +6,8 @@ import { U, FOG_GLSL } from './common.js';
 import { SKY_GLSL, NOISE } from '../world/sky.js';
 import { clamp, lerp, hash } from '../core/m.js';
 
-//            heading  amp   length steep
-export const WAVES = [[-1.45, .20, 26, .55], [-1.85, .13, 17, .6], [-1.05, .085, 10.5, .65], [-2.2, .05, 6.4, .7], [-.7, .032, 4.1, .7], [-1.6, .02, 2.6, .7]].map(([a, A, L, Q]) => { const k = Math.PI * 2 / L; return { dx: Math.cos(a), dz: Math.sin(a), A, k, w: Math.sqrt(9.81 * k), Q }; });
-export const sea = { amp: { value: 1 }, level: 0, depth: null };   // depth(x,z) -> metres of water
-const shal = d => clamp(d / 3.2, .10, 1);
-/** surface height, slope and vertical speed for buoyancy */
-export function wave(x, z, t, out = {}) {
-  const s = shal(sea.depth ? sea.depth(x, z) : 9) * sea.amp.value; let px = x, pz = z; for (let i = 0; i < 2; i++) { let ox = 0, oz = 0; for (const w of WAVES) { const c = Math.cos(w.k * (w.dx * px + w.dz * pz) - w.w * t) * w.Q * w.A * s; ox += w.dx * c; oz += w.dz * c; } px = x - ox; pz = z - oz; }
-  let y = 0, nx = 0, nz = 0, vy = 0; for (const w of WAVES) { const p = w.k * (w.dx * px + w.dz * pz) - w.w * t, c = Math.cos(p), A = w.A * s; y += A * Math.sin(p); nx -= w.dx * w.k * A * c; nz -= w.dz * w.k * A * c; vy -= A * w.w * c; } out.y = y + sea.level; out.nx = nx; out.nz = nz; out.vy = vy; return out;
-}
+export { WAVES, sea, wave } from './wave.js';
+import { WAVES, sea } from './wave.js';
 const f = x => x.toFixed(4);
 const WAVE_GLSL = `uniform float uAmp; void waves(vec2 p, float t, float s, out vec3 o, out vec3 n, out float crest){ o = vec3(0.); vec3 g = vec3(0.); s *= uAmp; ${WAVES.map(w => `{ float a = ${f(w.k)} * (${f(w.dx)} * p.x + ${f(w.dz)} * p.y) - ${f(w.w)} * t, c = cos(a), q = sin(a); o += vec3(${f(w.Q * w.A * w.dx)} * c, ${f(w.A)} * q, ${f(w.Q * w.A * w.dz)} * c) * s; g += vec3(${f(w.dx * w.k * w.A)} * c, ${f(w.Q * w.k * w.A)} * q, ${f(w.dz * w.k * w.A)} * c) * s; }`).join(' ')} n = normalize(vec3(-g.x, 1. - g.y, -g.z)); crest = g.y; }`;
 
@@ -53,7 +46,7 @@ export class Water {
        vec3 H = normalize(V + uSun); float nh = max(dot(N, H), 0.), gl = pow(nh, 520.) * 34. + pow(nh, 90.) * 1.1; vec3 col = mix(body, refl, F); col += uSunCol * gl * F * 5. * smoothstep(-.02, .05, uSun.y);
        vec4 mp = texture(uMap, (p - uMapK.xy) * uMapK.z + .5); col += mp.rgb * mp.rgb * sNight * F * 2.6;
        // foam: swash at the beach, broken crests, wakes
-       float bub = texture(tN, p * .19 + vec2(t * .01, t * .02)).b * .6 + texture(tN, p * .61 - vec2(t * .02, 0.)).b * .4; float dv = max(vDep + vW.y, 0.), sw = sin(dv * 5.5 + t * .9 + n3.x * 9.); float shore = smoothstep(1.0, .0, down) * .75 + smoothstep(.55, 1., sw) * smoothstep(1.5, .3, dv) * .8 + smoothstep(.10, 0., down) * .6; float cr = smoothstep(.10, .24, vCrest) * .8; float fo = clamp(shore + cr + foamR * 1.5, 0., 1.4); float fm = smoothstep(1.02 - fo * .72, 1.18 - fo * .55, bub + .25); vec3 fc = (uSunCol * max(uSunDir.y + .12, .05) * .42 * (1. - sNight * .6) + sHor * .52 + sZen * .5 + mp.rgb * mp.rgb * sNight * 1.5); col = mix(col, fc, fm * .9 * clamp(fo * 1.6, 0., 1.)); col = mix(bot, col, smoothstep(0., .07, thick));
+       float bub = texture(tN, p * .19 + vec2(t * .01, t * .02)).b * .6 + texture(tN, p * .61 - vec2(t * .02, 0.)).b * .4; float dv = max(vDep + vW.y, 0.), sw = sin(dv * 5.5 + t * .9 + n3.x * 9.); float shore = smoothstep(1.0, .0, dv) * .75 + smoothstep(.55, 1., sw) * smoothstep(1.5, .3, dv) * .8 + smoothstep(.045, 0., down) * .45; float cr = smoothstep(.10, .24, vCrest) * .8; float fo = clamp(shore + cr + foamR * 1.5, 0., 1.4); float fm = smoothstep(1.02 - fo * .72, 1.18 - fo * .55, bub + .25); vec3 fc = (uSunCol * max(uSunDir.y + .12, .05) * .42 * (1. - sNight * .6) + sHor * .52 + sZen * .5 + mp.rgb * mp.rgb * sNight * 1.5); col = mix(col, fc, fm * .9 * clamp(fo * 1.6, 0., 1.)); col = mix(bot, col, smoothstep(0., .07, thick));
        O = vec4(applyFog(col, vW), 1.); }` });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.s = new THREE.Scene(); this.s.add(this.mesh); this.fr = new THREE.Frustum(); this.m = new THREE.Matrix4(); this.boxes = [new THREE.Box3(new THREE.Vector3(-3000, -20, 150), new THREE.Vector3(3000, 1.5, 3000)), new THREE.Box3(new THREE.Vector3(625, -20, -420), new THREE.Vector3(3000, 1.5, 3000))]; this.on = true;
   }

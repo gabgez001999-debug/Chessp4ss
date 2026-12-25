@@ -4,6 +4,8 @@ import { Kit, LAY, FLAG } from './kit.js';
 import { worldMaterial } from '../render/tiles.js';
 import { FLORA, leafMaterial } from './flora.js';
 import { TAU, clamp } from '../core/m.js';
+import { HIT } from './hit.js';
+export { HIT };
 
 const M = LAY.metal, P = {};
 P.lamp = k => { k.mat(LAY.concrete, 0xa8a49a); k.cyl(.16, .15, .18, 8); k.mat(M, 0x2c3136); k.cyl(.10, .055, 6.4, 8, ''); k.tube([[0, 6.3, 0], [0, 6.75, .22], [0, 6.92, .8], [0, 6.92, 1.6]], .045, 6); k.box(0, 6.86, 1.9, .26, .12, .72, 'fblrt'); k.mat(M, 0xffd9a0, FLAG.NIGHT); k.quad([-.11, 6.855, 1.6], [.11, 6.855, 1.6], [.11, 6.855, 2.2], [-.11, 6.855, 2.2]); };
@@ -26,8 +28,6 @@ P.barrier = k => { for (let i = 0; i < 6; i++) { k.mat(M, i & 1 ? 0xf2f2ee : 0xe
 P.crate = k => { k.mat(LAY.planks, 0xe8d8b8); k.box(0, 0, 0, .9, .8, .9, 'fblrtd'); k.mat(LAY.planks, 0xb09a78); for (const s of [-1, 1]) for (const y of [0, .7]) { k.box(0, y, s * .455, .94, .1, .03, 'fblrtd'); k.box(s * .455, y, 0, .03, .1, .94, 'fblrtd'); } };
 P.barrel = k => { k.mat(M, 0xb8281c); k.lathe([[.28, 0], [.29, .02], [.29, .28], [.30, .30], [.29, .32], [.29, .58], [.30, .60], [.29, .62], [.29, .88], [.27, .9]], 14); k.disc(.27, .885, 14); k.mat(M, 0xf0d020); k.lathe([[.294, .38], [.294, .52]], 14); };
 P.pallet = k => { k.mat(LAY.planks, 0xffffff); for (let i = 0; i < 6; i++) k.box(0, .11, -.5 + i * .2, 1.2, .025, .14, 'fblrtd'); for (const x of [-.52, 0, .52]) k.box(x, 0, 0, .1, .11, 1.12, 'fblrtd'); };
-// half extents of the collision box, mass, impulse that tears it off its foot (N s)
-export const HIT = { lamp: [.09, 3.4, .09, 90, 1500], globe: [.1, 1.7, .1, 45, 700], signal: [.11, 2.8, .11, 160, 2300], hydrant: [.15, .37, .15, 60, 900], bench: [.95, .42, .3, 45, 260], bin: [.28, .47, .28, 14, 60], box: [.28, .55, .26, 50, 420], news: [.24, .56, .22, 22, 120], meter: [.07, .72, .07, 10, 220], planter: [.62, .4, .62, 190, 900], bollard: [.09, .45, .09, 25, 700], parasol: [.05, 1.1, .05, 4, 25], lounger: [.31, .2, .6, 9, 20], cone: [.19, .35, .19, 2, 0], barrier: [1.2, .55, .1, 12, 0], crate: [.46, .41, .46, 18, 0], barrel: [.29, .45, .29, 24, 0], pallet: [.6, .07, .58, 14, 0], mast: [.24, 8, .24, 0, 0], dockpost: [.28, .34, .28, 0, 0] };
 const FAR = { lamp: 420, signal: 420, globe: 320, mast: 700, parasol: 260, bench: 170, planter: 170, barrier: 200 };
 
 const mtx = new THREE.Matrix4(), qt = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), eu = new THREE.Euler(), fr = new THREE.Frustum(), sp = new THREE.Sphere(), Y = new THREE.Vector3(0, 1, 0);
