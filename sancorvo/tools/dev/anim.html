@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8"><title>dev: anim</title><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="module">
+// ?clips=a,b,c&n=6 : one row per clip, n phases. &name=milo
+import * as THREE from '../../vendor/three.js';
+import { loadModel, Human } from '../../src/char/human.js';
+import { loadClips, clips, Animator } from '../../src/char/anim.js';
+import { U } from '../../src/render/common.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping;
+const s = new THREE.Scene(); s.fog = new THREE.Fog(0, 1, 2); U.uFogDen.value = 0; s.background = new THREE.Color(.25, .28, .32); s.add(new THREE.HemisphereLight(0xbfd4ff, 0x6a5a4a, 1.6)); const sun = new THREE.DirectionalLight(0xffe2c0, 3); sun.position.set(4, 9, 6); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, far: 40 }); sun.shadow.mapSize.set(4096, 4096); s.add(sun);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x73787e })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl);
+await loadClips(); const m = await loadModel(q.get('name') || 'milo'), L = q.get('clips').split(','), n = +(q.get('n') || 7), sx = 1.5, sz = 2.6, rot = +(q.get('rot') || 35) * Math.PI / 180;
+L.forEach((c, j) => { for (let i = 0; i < n; i++) { const h = new Human(m), a = new Animator(h); h.group.position.set((i - (n - 1) / 2) * sx, 0, -j * sz); h.group.rotation.y = rot; s.add(h.group); a.play(c, { fade: 0, hold: true, from: clips[c].dur * i / (clips[c].loop ? n : n - 1) - .001, root: true }); a.update(.001); a.update(.0001); } });
+const cam = new THREE.PerspectiveCamera(20, W / H, .1, 100); cam.position.set(0, 3.2 + L.length * 1.1, 13 + L.length * 1.2); cam.lookAt(0, .75, -(L.length - 1) * sz / 2); r.render(s, cam); window.READY = 1;
+</script>

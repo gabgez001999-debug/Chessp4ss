@@ -1,0 +1,43 @@
+<!DOCTYPE html><meta charset="utf-8"><title>dev: human</title><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="module">
+import * as THREE from '../../vendor/three.js';
+import { loadModel, Human } from '../../src/char/human.js';
+import { HANDS, solveGrip, SHAPES } from '../../src/char/rig.js';
+import { U } from '../../src/render/common.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement);
+r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = +(q.get('exp') || .95);
+const s = new THREE.Scene(); s.fog = new THREE.Fog(0, 1, 2); U.uFogDen.value = 0;
+const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){vec3 d=normalize(p);float t=d.y;vec3 c=mix(vec3(.9,.72,.55),vec3(.28,.45,.85),smoothstep(0.,.6,t));c=mix(c,vec3(.25,.2,.16),smoothstep(0.,-.12,t));c+=vec3(9.,7.,5.)*smoothstep(.93,.99,dot(d,normalize(vec3(.6,.5,.6))));gl_FragColor=vec4(c,1.);}' })));
+const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(es, 0, .1, 100).texture; s.environmentIntensity = .75; s.background = new THREE.Color(.22, .26, .3);
+const sun = new THREE.DirectionalLight(0xffe2c0, 3.4); sun.position.set(2.2, 3.2, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2, near: .1, far: 12 }); sun.target.position.set(0, 1, 0); sun.shadow.bias = -.0004; sun.shadow.normalBias = .006; s.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0x86b4ff, 1.6); rim.position.set(-3, 2.5, -3); s.add(rim);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x666a70 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl);
+const m = await loadModel(q.get('name') || 'milo'), h = new Human(m); s.add(h.group);
+const rig = h.rig; for (const S of 'LR') rig.fingers(S, HANDS[q.get('hand') || 'relaxed']);
+for (const S of 'LR') { }
+const D0 = m.def, side0 = q.get('side') || 'L';
+const GR = { wheel: [SHAPES.bar(.0155, .012, -.006, .28), {}], bar: [SHAPES.bar(.011, .010, -.008, .25), {}], pistol: [SHAPES.box(.075, .024, .0145, 0, .036, -.020, .008), {}], phone: [SHAPES.box(.074, .0045, .036, .01, .027, .002, .003, -.55), {}] };
+for (const k in GR) HANDS[k] = solveGrip(D0, side0, ...GR[k]);
+if (h.tint) { const c = (q.get('tint') || 'ffffff,ffffff,ffffff').split(','); h.tint.forEach((t, i) => t.set('#' + c[i]).multiplyScalar(+(q.get('tg') || 1.6))); h.setLod(+(q.get('lod') || 0)); }
+window.h = h; window.THREE = THREE; window.HANDS = HANDS;
+for (const kv of (q.get('face') || '').split(',')) { const [k, v] = kv.split(':'); if (k) h.face[k] = +v; }
+h.updateFace(); rig.fk(); rig.twist(); rig.write();
+const v = q.get('view') || 'full', cam = new THREE.PerspectiveCamera(v === 'full' ? 30 : 22, W / H, .05, 50), hd = rig.pos(rig.i('head'), new THREE.Vector3()), hn = rig.pos(rig.i('mi1L'), new THREE.Vector3());
+const yaw = +(q.get('yaw') || 25) * Math.PI / 180, pit = +(q.get('pitch') || 3) * Math.PI / 180; let c = v === 'full' ? new THREE.Vector3(0, .95, 0) : v === 'face' ? hd.clone().add(new THREE.Vector3(0, .07, .05)) : hn, D = +(q.get('dist') || (v === 'full' ? 4 : v === 'face' ? .95 : .7));
+cam.position.set(c.x + Math.sin(yaw) * Math.cos(pit) * D, c.y + Math.sin(pit) * D, c.z + Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(c);
+window.draw = () => { r.render(s, cam); };
+// ?sheet=pose,pose,... : every pose from three sides (back, palm, thumb side) in one picture
+if (q.get('sheet')) {
+  const L = q.get('sheet').split(','), side = q.get('side') || 'L', cols = L.length, rows = 3; r.autoClear = false; r.setScissorTest(true); cam.fov = 20; cam.aspect = (W / cols) / (H / rows); cam.updateProjectionMatrix();
+  const F = h.model.def.hand[side], P = (o, k) => { const d = o.clone(); return d; };
+  const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: .5 })); s.add(probe);
+  const geo = { wheel: () => new THREE.CylinderGeometry(.0155, .0155, .24, 20).rotateZ(Math.PI / 2).rotateY(-.28 * (side === 'L' ? 1 : -1)).translate(0, .012 + .0155, -.006), bar: () => new THREE.CylinderGeometry(.011, .011, .24, 20).rotateZ(Math.PI / 2).rotateY(-.25 * (side === 'L' ? 1 : -1)).translate(0, .021, -.008), pistol: () => new THREE.BoxGeometry(.15, .048, .029).translate(0, .036, -.020), phone: () => new THREE.BoxGeometry(.148, .009, .072).rotateY(.55 * (side === 'L' ? 1 : -1)).translate(.01 * (side === 'L' ? 1 : -1), .027, .002) };
+  L.forEach((n, c) => { probe.visible = !!geo[n]; if (geo[n]) { probe.geometry = geo[n](); probe.quaternion.fromArray(F.q); rig.pos(rig.i('mi1' + side), probe.position); }
+   for (const S of 'LR') rig.fingers(S, HANDS[n]); rig.fk(); rig.twist(); rig.write();
+    const ctr = rig.pos(rig.i('mi1' + side), new THREE.Vector3()).addScaledVector(F.f, .02).addScaledVector(F.palm, .02);
+    [F.palm.clone().negate().addScaledVector(F.f, .35), F.palm.clone().addScaledVector(F.f, .5), F.side.clone().addScaledVector(F.f, .5)].forEach((d, k) => {
+      cam.position.copy(ctr).addScaledVector(d.normalize(), .62); cam.up.copy(F.f).negate(); cam.lookAt(ctr); r.setViewport(c * W / cols, (rows - 1 - k) * H / rows, W / cols, H / rows); r.setScissor(c * W / cols, (rows - 1 - k) * H / rows, W / cols, H / rows); r.clear(); r.render(s, cam); }); });
+} else { draw(); draw(); }
+window.READY = 1;
+</script>
