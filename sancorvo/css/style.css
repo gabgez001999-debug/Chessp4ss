@@ -212,6 +212,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .cap span{display:block;font-size:22px;margin-top:5px}
 .card{position:absolute;left:50%;top:44%;margin:0;opacity:0;transform:translate(-50%,-50%) scale(1.12);transition:opacity .3s,transform 5s cubic-bezier(.1,.7,.2,1)}
 .card.on{opacity:1;transform:translate(-50%,-50%);animation:neon 1.1s steps(1) 1}
+.crd p{position:absolute;left:calc(var(--sl) + 7vw);top:24%;font-size:clamp(26px,6.2vmin,46px);font-weight:600;line-height:1.12;text-shadow:0 1px 6px rgba(20,16,30,.5);opacity:0;animation:crd 2.1s linear both}
+.crd span{display:block;font-size:.58em;font-weight:500;color:#ffe3bd;margin-bottom:.25em}
+@keyframes crd{0%{opacity:0;transform:translateY(8px)}14%,84%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes neon{0%{opacity:0}9%{opacity:1}14%{opacity:.15}26%{opacity:1}31%{opacity:.3}38%{opacity:1}}
 .tall .page.title{justify-content:space-between;padding-top:calc(var(--st) + 9vh)}
 #skip{position:absolute;right:calc(var(--sr) + 18px);top:calc(var(--st) + 16px);z-index:6;padding:9px 16px 10px;border-radius:8px;background:rgba(13,20,32,.74);font-size:19px;opacity:0;pointer-events:none;transition:opacity .2s;touch-action:manipulation}

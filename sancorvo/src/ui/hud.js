@@ -28,6 +28,8 @@ export class Hud {
   /** place and time, bottom left */
   cap(t, s = '', time = 4) { const e = this.q.cap; e.firstChild.textContent = t; e.lastChild.textContent = s; e.classList.add('on'); this.T.cap = time; }
   sign(on) { this.q.sign.classList.toggle('on', !!on); }
+  /** the end: a few cards over the calm sea */
+  credits(on = 1) { this.crd?.remove(); this.crd = null; if (!on) return; const e = this.crd = document.createElement('div'); e.className = 'crd'; e.innerHTML = [['Mit', 'Milo Brandt<br>Zoe Marquez<br>Viktor Kane'], ['Bewegungen', 'CMU Motion Capture Database'], ['Figuren', 'MakeHuman'], ['', 'Dem Toaster geht es gut.']].map(([a, b], i) => `<p style="animation-delay:${i * 2.1}s"><span>${a}</span>${b}</p>`).join(''); this.el.append(e); }
   stars(n) { this.nst = n; this.q.stars.forEach((e, i) => e.classList.toggle('on', i < n)); this.q.sb.classList.toggle('on', n > 0); if (!n) this.searching(false); }
   searching(on) { this.set('srch', v => this.q.sb.classList.toggle('srch', v), !!on); }
   carName(k) { this.q.car.textContent = CAR[k.name] || ''; this.q.car.classList.add('on'); this.T.car = 2.6; }

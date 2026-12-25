@@ -71,6 +71,8 @@ export class Animator {
   stop(name, out) { for (const a of this.acts) if (!name || a.name === name) { a.stop = true; if (out !== undefined) a.out = out; } }
   playing(name) { return this.acts.some(a => a.name === name && !a.stop); }
 
+  /** standing around: the plain idle only breathes and shifts weight; its scratching gesture would come back every four seconds */
+  still(n, t, out) { return clips[n].sample(n === 'idle' ? .72 + .62 * Math.sin(t * .85) : t, out); }
   loco(dt) {
     const s = this.speed, B = this.base, T = this.tmp, run = clips.run, jog = clips.jog, walk = clips[this.style];
     // two neighbouring gaits share one phase, so feet never fight each other
@@ -78,10 +80,10 @@ export class Animator {
     if (s < vW) { a = null; b = walk; u = clamp(s / (vW * .55)); } else if (s < vJ) { a = walk; b = jog; u = smooth(vW * 1.05, vJ * .9, s); } else { a = jog; b = run; u = smooth(vJ, vR, s); }
     const cyc = a ? lerp(a.speed * a.dur, b.speed * b.dur, u) : b.speed * b.dur * lerp(.62, 1, clamp(s / vW)); const rate = Math.max(s, .0) / cyc, p0 = this.phase; this.phase = (this.phase + rate * dt) % 1;
     if (this.onStep && s > .3) { if (this.phase < p0) this.onStep('L', s); if (p0 < .5 && this.phase >= .5) this.onStep('R', s); }
-    this.idleT += dt; const id = clips[this.idle];
+    this.idleT += dt;
     if (a) { a.sample(this.phase * a.dur, B); if (u > 0) { b.sample(this.phase * b.dur, T); B.mix(T, u); } }
-    else { id.sample(this.idleT, B); if (u > 0) { b.sample(this.phase * b.dur, T); B.mix(T, u); } }
-    if (this.idleTo && this.idleTo !== this.idle) { this.idleW = (this.idleW || 0) + dt * 2; clips[this.idleTo].sample(this.idleT, T); if (!a) B.mix(T, ease(clamp(this.idleW)) * (1 - u)); if (this.idleW >= 1) { this.idle = this.idleTo; this.idleW = 0; } }
+    else { this.still(this.idle, this.idleT, B); if (u > 0) { b.sample(this.phase * b.dur, T); B.mix(T, u); } }
+    if (this.idleTo && this.idleTo !== this.idle) { this.idleW = (this.idleW || 0) + dt * 2; this.still(this.idleTo, this.idleT, T); if (!a) B.mix(T, ease(clamp(this.idleW)) * (1 - u)); if (this.idleW >= 1) { this.idle = this.idleTo; this.idleW = 0; } }
   }
 
   update(dt) {

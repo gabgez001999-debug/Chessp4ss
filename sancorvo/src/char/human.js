@@ -128,12 +128,12 @@ export class Human {
     };
     this.add('head', skin(t.head, t.headn)); this.add('hand', skin(t.hand, t.handn)); this.add('skin', skin(t.skin)); { const m = P({ map: t.skin, roughness: .5, envMapIntensity: .5 }); this.add('mouth', patch(m, { dents: dent, skin: true, wet, flush, ...oral, key: 'oral' }), { cast: false }); }
     for (const k in this.model.geo) if (k.startsWith('wear')) this.add(k, patch(P({ map: t[k], normalMap: t[k + 'n'], roughness: .84, sheen: .25, sheenRoughness: .6, sheenColor: new THREE.Color(.5, .5, .55), side: THREE.DoubleSide }), { dents: dent, wet, key: 'cloth' }));
-    this.add('eye', patch(P({ map: t.eye, roughness: .28, specularIntensity: .5 }), { key: 'eye', frag: '' }), { cast: false });
-    this.add('cornea', patch(P({ color: 0xffffff, transparent: true, opacity: .1, roughness: .02, specularIntensity: 1, depthWrite: false }), { key: 'cornea', end: 'float cl = dot(outgoingLight - totalDiffuse, vec3(.3333)); diffuseColor.a = clamp(cl * 1.4, 0., .95); outgoingLight = (outgoingLight - totalDiffuse) / max(diffuseColor.a, .02);' }), { cast: false, receive: false, order: 2 });
+    this.add('eye', patch(P({ map: t.eye, roughness: .28, specularIntensity: .5 }), { key: 'eye', frag: '', dents: dent }), { cast: false });
+    this.add('cornea', patch(P({ color: 0xffffff, transparent: true, opacity: .1, roughness: .02, specularIntensity: 1, depthWrite: false }), { key: 'cornea', dents: dent, end: 'float cl = dot(outgoingLight - totalDiffuse, vec3(.3333)); diffuseColor.a = clamp(cl * 1.4, 0., .95); outgoingLight = (outgoingLight - totalDiffuse) / max(diffuseColor.a, .02);' }), { cast: false, receive: false, order: 2 });
     this.add('teeth', patch(P({ map: t.teeth, color: 0xf2e2c8, roughness: .26, envMapIntensity: .3 }), { key: 'teeth', ...oral }), { cast: false });
     this.add('tongue', patch(P({ color: 0xa5504c, roughness: .4, envMapIntensity: .4 }), { key: 'tongue', ...oral }), { cast: false });
     this.add('brow', patch(S({ map: t.brow, transparent: true, depthWrite: false, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { key: 'brow', dents: dent }), { cast: false, order: 1 });
-    this.add('lash', patch(new THREE.MeshBasicMaterial({ map: t.lash, color: 0x0c0908, transparent: true, opacity: this.model.lash ?? .8, depthWrite: false, side: THREE.DoubleSide }), { key: 'lash' }), { cast: false, order: 3 });
+    this.add('lash', patch(S({ map: t.lash, color: 0x0c0908, transparent: true, opacity: this.model.lash ?? .8, depthWrite: false, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .2 }), { key: 'lash', dents: dent }), { cast: false, order: 3 });
     this.add('hair', hairMaterial(t.hair, wet, dent, this.model.hairLen ?? .012));
   }
   buildCrowd() {
