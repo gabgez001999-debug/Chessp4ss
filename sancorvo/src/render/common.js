@@ -14,6 +14,8 @@ export const U = {
   uNight: { value: 0 },
   uWaterY: { value: -.6 },
   uUnder: { value: 0 },
+  uMap: { value: null }, uMapK: { value: new THREE.Vector4(0, 0, 1, 1) },   // town map from above: rgb = lamp light, a = open sky; centre, 1/size, lamp power
+  uCaus: { value: 1 },
 };
 
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogW;\n#endif';
@@ -28,15 +30,26 @@ THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
   vFogW = (modelMatrix * fw).xyz; }
 #endif`;
 export const FOG_GLSL = `
-uniform vec3 uSunDir, uFogCol, uFogSun; uniform float uFogDen; uniform vec2 uFogH;
+uniform vec3 uSunDir, uFogCol, uFogSun; uniform float uFogDen, uUnder; uniform vec2 uFogH;
 vec3 fogColorAt(vec3 v){ float s = max(dot(v, uSunDir), 0.); float g = pow(s, 6.) * .55 + pow(s, 40.) * .5; return mix(uFogCol, uFogSun, clamp(g, 0., 1.) * smoothstep(.45, -.05, v.y)); }
+vec3 deepCol(vec3 v){ float up = v.y * .5 + .5; return (uFogCol * .55 + uFogSun * .25) * mix(vec3(.008, .07, .11), vec3(.10, .52, .56), up * up) * (1. + .8 * pow(max(dot(v, uSunDir), 0.), 6.)); }
 vec3 applyFog(vec3 c, vec3 w){ vec3 d = w - cameraPosition; float l = length(d); vec3 v = d / max(l, 1e-4);
+ if (uUnder > .5) return mix(deepCol(v), c, exp(-l * vec3(.16, .075, .066)));
  float hy = max(cameraPosition.y - uFogH.x, 0.); float f = uFogDen * exp(-hy * uFogH.y); float k = v.y * uFogH.y; f *= abs(k) > 1e-4 ? (1. - exp(-l * k)) / k : l;
  return mix(fogColorAt(v), c, exp(-max(f, 0.))); }`;
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
- varying vec3 vFogW;
+ varying vec3 vFogW; uniform sampler2D uMap; uniform vec4 uMapK; uniform float uNight, uTime, uWaterY, uCaus;
  ${FOG_GLSL}
+ float causticAt(vec2 p, float t){ vec2 q = p * .55; float c = 0.; for (int i = 0; i < 3; i++) { float a = float(i) * 2.1 + .3; vec2 d = vec2(cos(a), sin(a)); q += d * sin(dot(q, vec2(d.y, -d.x)) * 1.7 + t * (1.1 + float(i) * .23)) * .55; c += abs(sin(q.x * 1.3 + q.y * .7 + t * .6)); } return pow(max(1.35 - c * .62, 0.), 3.); }
 #endif`;
+// town light: street lamps light everything below them at night, tall buildings close off the sky
+THREE.ShaderChunk.aomap_fragment = `#if defined( USE_FOG ) && defined( STANDARD )
+ { vec4 mp = texture2D(uMap, (vFogW.xz - uMapK.xy) * uMapK.z + .5); float hy = max(vFogW.y - 3.4 - 7. * smoothstep(60., -420., vFogW.z), 0.); vec3 nw = inverseTransformDirection(normal, viewMatrix); float open = mix(1., mp.a, exp(-hy * .055)) * mix(1., .55 + .45 * smoothstep(-.6, .5, nw.y), .8);
+  reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= mix(open, 1., .25);
+  vec3 lamp = mp.rgb * mp.rgb * uNight * uMapK.w * exp(-hy * .17); reflectedLight.indirectDiffuse += lamp * (.62 + .38 * nw.y) * BRDF_Lambert(material.diffuseContribution); vec3 rv = reflect(vFogW - cameraPosition, nw); float up = max(normalize(rv).y, 0.), sm = 1. - material.roughness; reflectedLight.indirectSpecular += lamp * material.specularColorBlended * (.10 + 1.6 * sm * sm * pow(up, 2. + 26. * sm * sm));
+  if (vFogW.y < uWaterY) { float dp = uWaterY - vFogW.y; reflectedLight.directDiffuse *= 1. + causticAt(vFogW.xz + vFogW.y * .3, uTime) * uCaus * exp(-dp * .12) * smoothstep(0., .8, dp) * 2.2 * max(nw.y, .15); reflectedLight.directDiffuse *= exp(-dp * vec3(.16, .05, .035)); reflectedLight.indirectDiffuse *= exp(-dp * vec3(.12, .035, .025)); } }
+#endif`;
+// (kept as a chunk so every lit material picks it up)
 THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogW);\n#endif';
 
 const DENT_V = `
@@ -125,6 +138,7 @@ export function patch(mat, opts = {}) {
     if (opts.skin) f = rep(f, '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, .62, .58), clamp(uFlush + vDent * .55, 0., 1.) * SKINK);');
     if (opts.end) f = rep(f, '#include <opaque_fragment>', opts.end + '\n#include <opaque_fragment>');
     if (opts.key === 'crowd') f = '#define CROWD\n' + f;
+    if (opts.debug) console.log(f);
     sh.vertexShader = v; sh.fragmentShader = f;
   };
   return mat;

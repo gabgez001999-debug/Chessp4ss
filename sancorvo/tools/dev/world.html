@@ -1,0 +1,16 @@
+<!DOCTYPE html><meta charset="utf-8"><title>dev: world</title><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="module">
+// ?c=x,y,z&l=x,y,z&t=18.2&fov=55&n=1
+import * as THREE from '../../vendor/three.js';
+import { World } from '../../src/world/world.js';
+import { Sky } from '../../src/world/sky.js';
+import { Pipeline } from '../../src/render/pipeline.js';
+import { U } from '../../src/render/common.js';
+const q = new URLSearchParams(location.search), n = s => (q.get(s) || '').split(',').map(Number), W = innerWidth, H = innerHeight, r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
+const s = new THREE.Scene(); s.fog = new THREE.Fog(0, 1, 2); const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 55), W / H, .1, 2600), t0 = performance.now();
+const sky = new Sky(r, s, THREE.SunLight); sky.cloud = +(q.get('cloud') || .45); sky.storm = +(q.get('storm') || 0); sky.set(+(q.get('t') || 17.2)); sky.sun.shadow.mapSize.set(1536, 1536); sky.sun.shadow.camera.far = +(q.get('sf') || 150); sky.sun.shadow.bias = -.0004; sky.sun.shadow.normalBias = .04; U.uRain.value = +(q.get('rain') || 0);
+const w = window.w = new World(s); await w.load(); const t1 = performance.now(); if (q.get('extra')) await (await import(q.get('extra'))).default({ THREE, s, w, cam, r, q, sky });
+const c = n('c'), l = n('l'); cam.position.set(...c); cam.lookAt(...l); cam.updateMatrixWorld(); U.uTime.value = +(q.get('time') || 12); w.update?.(0, cam, true); const wa = w.makeWater(r, sky); U.uWaterY.value = 0; wa.sunPos = sky.sun.position; for (const a of (q.get('rip') || '').split(';')) if (a) wa.touch(...a.split(',').map(Number)); for (let i = 0; i < +(q.get('sim') || 1); i++) { wa.update(1 / 60, new THREE.Vector3(...n('rc').length > 2 ? n('rc') : [0, 0, 0])); } U.uUnder.value = cam.position.y < 0 ? 1 : 0; wa.check(cam);
+const p = window.p = new Pipeline(r, s, cam); p.samples = q.get('ms') === '0' ? 0 : p.probe() ? 4 : 0; p.resize(W, H); p.fx.exposure = sky.exposure; sky.bake(true); p.after.push(wa); p.render(.016); p.render(.016); const t2 = performance.now(); console.log(`load ${(t1 - t0) | 0} render ${(t2 - t1) | 0} calls ${r.info.render.calls} tris ${r.info.render.triangles} msaa ${p.samples}`);
+window.READY = 1;
+</script>
