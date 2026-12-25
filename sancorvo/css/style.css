@@ -130,6 +130,10 @@ kbd.t{background:none;color:var(--amber);padding:0;font-size:1.25em;vertical-ali
 .touch .use{display:none}
 .touch .spd{right:auto;left:50%;bottom:calc(var(--sb) + 104px);transform:translateX(-50%)}
 .touch .spd b{font-size:38px}.touch .spd span{font-size:15px}.touch .spd em{font-size:19px}
+.touch:not(.tall) .spd{left:calc(var(--sl) + 154px);bottom:auto;top:calc(var(--st) + 62px);transform:none}
+#hud:not(.cine) .cap{bottom:auto;top:34%}
+.touch #hud:not(.cine) .cap{top:calc(var(--st) + 150px);left:calc(var(--sl) + 18px)}
+.touch.tall #hud:not(.cine) .cap{top:calc(var(--st) + 196px)}
 .touch .car{right:0;left:0;text-align:center;bottom:calc(var(--sb) + 150px);font-size:25px}
 .touch .stn{font-size:20px;top:calc(var(--st) + 60px)}
 .touch .x{--s:6px}
