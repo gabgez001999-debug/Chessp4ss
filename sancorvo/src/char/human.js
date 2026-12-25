@@ -1,11 +1,12 @@
 // Humans: loads the packs written by tools/build_characters.py and builds skinned meshes.
 import * as THREE from '../../vendor/three.js';
-import { loadPack, loadTex, base } from '../core/assets.js';
+import { loadPack, loadTex, loadJSON, base } from '../core/assets.js';
 import { patch, makeDents, U } from '../render/common.js';
 import { RigDef, Rig } from './rig.js';
 
 const dir = base + 'char/';
 const cache = new Map();
+let grips = null, teethTex = null;
 export const loadModel = name => { if (!cache.has(name)) cache.set(name, HumanModel.load(name)); return cache.get(name); };
 
 function geometry(pack, e, morphs) {
@@ -79,12 +80,12 @@ class HumanModel {
   static async load(name) {
     const m = new HumanModel(); m.name = name;
     const pack = m.pack = await loadPack(dir + name + '.binz');
-    m.def = new RigDef(pack.h.bones); m.morphs = pack.h.morphs; m.hero = !!pack.h.hero; m.lash = pack.h.lash; m.hairLen = pack.h.hairLen;
+    m.def = new RigDef(pack.h.bones); m.def.grips = (await (grips ??= loadJSON(base + 'grips.json').catch(() => ({}))))[name]; m.morphs = pack.h.morphs; m.hero = !!pack.h.hero; m.lash = pack.h.lash; m.hairLen = pack.h.hairLen;
     m.geo = {}; for (const k in pack.h.prims) m.geo[k] = geometry(pack, pack.h.prims[k], m.morphs);
     if (m.geo.hair && m.hero) m.geo.hair = shells(m.geo.hair, m.def, SHELLS);
     const t = {}, L = (k, f, o) => loadTex(dir + `${name}_${f}.webp`, o).then(x => { t[k] = x; });
     if (m.hero) {
-      const wears = Object.keys(m.geo).filter(k => k.startsWith('wear'));
+      const wears = Object.keys(m.geo).filter(k => k.startsWith('wear')); { const p = m.geo.teeth.attributes.position; let z = -9, lo = 9, hi = -9; for (let i = 0; i < p.count; i++) { z = Math.max(z, p.getZ(i)); lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)); } m.oral = new THREE.Vector4(z, (lo + hi) / 2, .034, 0); } t.teeth = await (teethTex ??= loadTex(dir + 'teeth.webp'));
       await Promise.all([L('head', 'head', { aniso: 8 }), L('headn', 'headn', { srgb: false }), L('hand', 'hand', { aniso: 8 }), L('handn', 'handn', { srgb: false }), L('skin', 'skin'), L('hair', 'hair'), L('eye', 'eye'), L('brow', 'brow'), L('lash', 'lash'),
         ...wears.flatMap(w => [L(w, w, { aniso: 8 }), L(w + 'n', w + 'n', { srgb: false })])]);
     } else await Promise.all([L('atlas', 'atlas'), L('atlasn', 'atlasn', { srgb: false })]);
@@ -119,16 +120,18 @@ export class Human {
   buildHero() {
     const t = this.model.tex, { wet, dent, flush } = this;
     const P = o => new THREE.MeshPhysicalMaterial(o), S = o => new THREE.MeshStandardMaterial(o);
+    // little light gets behind the lips
+    const oral = { uniforms: { uOral: { value: this.model.oral } }, vertPars: 'varying vec3 vBind;', vertBegin: 'vBind = position;', fragPars: 'varying vec3 vBind; uniform vec4 uOral;', frag: '{ float inM = (1. - smoothstep(.030, .040, abs(vBind.x))) * (1. - smoothstep(.034, .046, abs(vBind.y - uOral.y))); float z = smoothstep(uOral.x - uOral.z, uOral.x + .001, vBind.z); diffuseColor.rgb *= mix(1., .05 + .95 * z * z, inM); }' };
     const skin = (map, n) => {
       const m = P({ map, roughness: .47, metalness: 0, specularIntensity: .72, envMapIntensity: .8 });
       return patch(m, { dents: dent, skin: true, wet, flush, key: n ? 'n' : '', uniforms: n && { skinN: { value: n } }, fragPars: n && 'uniform sampler2D skinN;', replace: n && { '#include <roughnessmap_fragment>': SKIN_ROUGH, '#include <normal_fragment_maps>': SKIN_NORM } });
     };
-    this.add('head', skin(t.head, t.headn)); this.add('hand', skin(t.hand, t.handn)); this.add('skin', skin(t.skin)); this.add('mouth', skin(t.skin), { cast: false });
+    this.add('head', skin(t.head, t.headn)); this.add('hand', skin(t.hand, t.handn)); this.add('skin', skin(t.skin)); { const m = P({ map: t.skin, roughness: .5, envMapIntensity: .5 }); this.add('mouth', patch(m, { dents: dent, skin: true, wet, flush, ...oral, key: 'oral' }), { cast: false }); }
     for (const k in this.model.geo) if (k.startsWith('wear')) this.add(k, patch(P({ map: t[k], normalMap: t[k + 'n'], roughness: .84, sheen: .25, sheenRoughness: .6, sheenColor: new THREE.Color(.5, .5, .55), side: THREE.DoubleSide }), { dents: dent, wet, key: 'cloth' }));
     this.add('eye', patch(P({ map: t.eye, roughness: .28, specularIntensity: .5 }), { key: 'eye', frag: '' }), { cast: false });
     this.add('cornea', patch(P({ color: 0xffffff, transparent: true, opacity: .1, roughness: .02, specularIntensity: 1, depthWrite: false }), { key: 'cornea', end: 'float cl = dot(outgoingLight - totalDiffuse, vec3(.3333)); diffuseColor.a = clamp(cl * 1.4, 0., .95); outgoingLight = (outgoingLight - totalDiffuse) / max(diffuseColor.a, .02);' }), { cast: false, receive: false, order: 2 });
-    this.add('teeth', patch(P({ color: 0xe9e2d2, roughness: .22 }), { key: 'teeth' }), { cast: false });
-    this.add('tongue', patch(P({ color: 0xb45a54, roughness: .35 }), { key: 'teeth' }), { cast: false });
+    this.add('teeth', patch(P({ map: t.teeth, color: 0xf2e2c8, roughness: .26, envMapIntensity: .3 }), { key: 'teeth', ...oral }), { cast: false });
+    this.add('tongue', patch(P({ color: 0xa5504c, roughness: .4, envMapIntensity: .4 }), { key: 'tongue', ...oral }), { cast: false });
     this.add('brow', patch(S({ map: t.brow, transparent: true, depthWrite: false, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { key: 'brow', dents: dent }), { cast: false, order: 1 });
     this.add('lash', patch(new THREE.MeshBasicMaterial({ map: t.lash, color: 0x0c0908, transparent: true, opacity: this.model.lash ?? .8, depthWrite: false, side: THREE.DoubleSide }), { key: 'lash' }), { cast: false, order: 3 });
     this.add('hair', hairMaterial(t.hair, wet, dent, this.model.hairLen ?? .012));

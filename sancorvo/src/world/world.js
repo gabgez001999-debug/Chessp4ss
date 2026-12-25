@@ -6,13 +6,14 @@ import { U } from '../render/common.js';
 import { Props, Wheel } from './props.js';
 import { Water, bedTexture, sea } from '../render/water.js';
 import { terrain, unwarp } from './layout.js';
+import { setBoards } from './sets.js';
 
 export class World {
   constructor(scene) { this.scene = scene; this.group = new THREE.Group(); this.group.name = 'world'; scene.add(this.group); this.city = new City(); }
   async load() {
     await loadTiles(); const c = this.city.build(); this.mats = { ground: worldMaterial('ground'), town: worldMaterial('town') }; const m = townMap(c); U.uMap.value = m.tex; U.uMapK.value.copy(m.k); this.mapK = m.k; this.meshes = [];
-    for (const q of c.chunks) { const me = new THREE.Mesh(q.k.geometry(), this.mats[q.kind]); me.castShadow = q.kind === 'town'; me.receiveShadow = true; me.matrixAutoUpdate = false; me.name = q.kind; this.group.add(me); this.meshes.push(me); q.geo = me.geometry; if (q.kind === 'town') q.k = null; }
-    this.mats.kit = worldMaterial('kit', { double: true }); this.props = new Props(this.group, c.items); this.wheel = new Wheel(this.group, c.wheelAt, this.mats.kit); this.wheel.cab.material = this.props.mat;
+    for (const q of c.chunks) { const me = new THREE.Mesh(q.k.geometry(), this.mats[q.kind]); me.castShadow = q.kind === 'town'; me.receiveShadow = true; me.matrixAutoUpdate = false; me.name = q.kind; this.group.add(me); this.meshes.push(me); if (q.tag) (this.tags ??= {})[q.tag] = me; q.geo = me.geometry; if (q.kind === 'town') q.k = null; }
+    this.mats.kit = worldMaterial('kit', { double: true }); this.props = new Props(this.group, c.items); this.wheel = new Wheel(this.group, c.wheelAt, this.mats.kit); this.wheel.cab.material = this.props.mat; this.tags.burnt.visible = false; this.lamps = setBoards(this.group, c); { const q = c.tarp.at, m = this.tarp = new THREE.Mesh(c.tarp.geometry(), this.mats.kit); m.position.set(q.x, q.y, q.z); m.rotation.y = c.garage.ry; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     return this;
   }
   makeWater(renderer, sky) { const k = this.mapK, bed = bedTexture((x, z) => terrain(...unwarp(x, z)), k.x, k.y, 1 / k.z); return this.water = new Water(renderer, bed, k, sky.u); }

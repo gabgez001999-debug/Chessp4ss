@@ -57,18 +57,20 @@ THREE.ShaderChunk.aomap_fragment = `#if defined( USE_FOG ) && defined( STANDARD 
 THREE.ShaderChunk.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogW);\n#endif';
 
 const DENT_V = `
-uniform vec4 uDent[DENTS]; uniform vec4 uDentD[DENTS]; varying float vDent;
+uniform vec4 uDent[DENTS]; uniform vec4 uDentD[DENTS]; uniform vec4 uFlat, uFlatC; varying float vDent;
 void dents(inout vec3 p, inout vec3 n){ vDent = 0.;
  for (int i = 0; i < DENTS; i++) { vec4 c = uDent[i]; if (c.w <= 0.) continue; vec4 d = uDentD[i];
   vec3 q = p - c.xyz; float r = length(q) / c.w; if (r > 2.2) continue;
   float press = exp(-r * r * 2.6), ring = exp(-(r - 1.25) * (r - 1.25) * 9.);   // pushed in, bulging out around the contact
   p += d.xyz * d.w * (press - ring * .28);
   n = normalize(n + d.xyz * (d.w / c.w) * press * r * 1.6 * sign(dot(q, q)) - normalize(q + 1e-5) * (d.w / c.w) * (press - ring) * 1.1 * length(d.xyz));
-  vDent = max(vDent, press * clamp(d.w / c.w * 2., 0., 1.)); } }`;
+  vDent = max(vDent, press * clamp(d.w / c.w * 2., 0., 1.)); }
+ if (uFlatC.w > 0.) { vec3 q = p - uFlatC.xyz; float e = dot(p, uFlat.xyz) - uFlat.w;   // pressed against a pane: nothing gets past it, flesh spreads sideways and loses its colour
+  if (dot(q, q) < uFlatC.w * uFlatC.w && e > -.008) { float m = max(e, 0.), k = smoothstep(-.0035, .0008, e); vec3 t = q - uFlat.xyz * dot(q, uFlat.xyz); p += normalize(t + 1e-5) * m * .3 - uFlat.xyz * m; n = normalize(mix(n, uFlat.xyz, k * .9)); vDent = -k; } } }`;
 
 /** Dent slots for one body: contact point + radius, push direction + depth (metres). */
 export const DENTS = 6;
-export const makeDents = () => ({ uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDentD: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) } });
+export const makeDents = () => ({ uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uDentD: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFlat: { value: new THREE.Vector4(0, 0, 1, 0) }, uFlatC: { value: new THREE.Vector4(0, 0, 0, 0) } });
 
 const SKIN_F = `
 uniform float uFlush;
@@ -139,7 +141,7 @@ export function patch(mat, opts = {}) {
       f = 'uniform float uWet;\n' + f;
       f = rep(f, '#include <lights_physical_fragment>', `float wetK = uWet; diffuseColor.rgb *= mix(vec3(1.), ${opts.skin ? 'vec3(.92)' : 'diffuseColor.rgb * .35 + .32'}, wetK); roughnessFactor = mix(roughnessFactor, ${opts.skin ? '.18' : 'roughnessFactor * .42'}, wetK);\n#include <lights_physical_fragment>`);
     }
-    if (opts.skin) f = rep(f, '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, .62, .58), clamp(uFlush + vDent * .55, 0., 1.) * SKINK);');
+    if (opts.skin) f = rep(f, '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, .62, .58), clamp(uFlush + max(vDent, 0.) * .55, 0., 1.) * SKINK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.34))) * vec3(1.85, 1.5, 1.28), clamp(-vDent, 0., 1.) * .6 * SKINK);');
     if (opts.end) f = rep(f, '#include <opaque_fragment>', opts.end + '\n#include <opaque_fragment>');
     if (opts.key === 'crowd') f = '#define CROWD\n' + f;
     if (opts.debug) console.log(f);

@@ -1,0 +1,6 @@
+// solves every hand grip from the real skin and writes assets/grips.json:  node tools/build_grips.mjs [kinds] [models]
+import { THREE } from './dev/noderig.mjs'; import fs from 'fs'; import { solveGrips } from '../src/char/grasp.js'; import { loadModel } from '../src/char/human.js'; import { HOLD } from '../src/char/person.js';
+const out = new URL('../assets/grips.json', import.meta.url), old = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out)) : {}, kinds = process.argv[2] ? process.argv[2].split(',') : ['fist', ...Object.keys(HOLD)], names = process.argv[3]?.split(',') ?? ['milo', 'zoe', 'kane', 'cop', 'goon', 'f1', 'f2', 'f3', 'f4', 'm1', 'm2', 'm3', 'm4'], res = {};
+for (const n of names) { const t = Date.now(), m = await loadModel(n); m.def.grips = null; const g = res[n] = { L: solveGrips(m, kinds, 'L'), R: solveGrips(m, kinds, 'R') }; for (const s of 'LR') for (const k in g[s]) delete g[s][k].th.cost; console.log(n, Date.now() - t, 'ms', kinds.map(k => k + ' ' + (g.L[k].lift * 1000).toFixed(1) + '/' + (g.R[k].lift * 1000).toFixed(1)).join(' ')); }
+if (process.argv[4]) fs.writeFileSync(process.argv[4], JSON.stringify(res)); else { for (const n in res) old[n] = { L: { ...old[n]?.L, ...res[n].L }, R: { ...old[n]?.R, ...res[n].R } }; fs.writeFileSync(out, JSON.stringify(old)); }
+process.exit(0);

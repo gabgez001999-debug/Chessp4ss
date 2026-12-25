@@ -104,7 +104,7 @@ export class Animator {
   add(b, x, y, z, a) { const o = this.i(b) * 4, l = this.rig.lq; qAxis(Q, 0, x, y, z, a); qMul(Q, 4, Q, 0, l, o); l[o] = Q[4]; l[o + 1] = Q[5]; l[o + 2] = Q[6]; l[o + 3] = Q[7]; }
   procedural(dt) {
     const t = this.time, br = Math.sin(t * (1.6 + this.breath * .5)) * .012 * this.breath; this.add('chest', 1, 0, 0, -br); this.add('clavL', 0, 0, 1, br * 1.2); this.add('clavR', 0, 0, 1, -br * 1.2); this.add('neck1', 1, 0, 0, br * .7);
-    if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
+    if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.wring) { const k = this.wring; this.add('spine2', 0, 1, 0, k * .5); this.add('chest', 0, 1, 0, k * .5); this.add('neck1', 0, 1, 0, -k * .8); } if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
     const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { fl.v[i] += (-fl.x[i] * 210 - fl.v[i] * 17) * dt; fl.x[i] += fl.v[i] * dt; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
     if (this.legYaw) { this.add('hips', 0, 1, 0, this.legYaw); this.add('spine1', 0, 1, 0, -this.legYaw * .5); this.add('spine2', 0, 1, 0, -this.legYaw * .5); }
     if (this.crouch > .001) { this.rig.root[1] -= this.crouch * .42 * this.k; this.add('spine1', 1, 0, 0, this.crouch * .35); this.add('chest', 1, 0, 0, this.crouch * .15); }
@@ -141,7 +141,7 @@ export class Animator {
     // heading and pitch of the head right now
     qRot(V, 0, rig.wq, this.i('chest') * 4, 0, 0, 1); const by = Math.atan2(V[0], V[2]); qRot(V, 0, rig.wq, hd * 4, 0, 0, 1); const hy = Math.atan2(V[0], V[2]), hp = Math.asin(clamp(V[1], -1, 1));
     let dy = clamp(wrap(ty - by), -1.15, 1.15); if (Math.abs(wrap(ty - by)) > 2.2) dy = 0; dy = wrap(by + dy - hy); const dp = clamp(tp, -.7, .7) - hp;
-    this.lookYaw = damp(this.lookYaw, on ? dy * .82 : 0, 7, dt); this.lookPitch = damp(this.lookPitch, on ? dp * .75 : 0, 7, dt); const a = this.lookYaw * this.lookW, b = -this.lookPitch * this.lookW, sx = Math.cos(hy), sz = -Math.sin(hy);
+    this.lookYaw = damp(this.lookYaw, on ? dy * .85 : 0, 7, dt); this.lookPitch = damp(this.lookPitch, on ? dp * .92 : 0, 7, dt); const a = this.lookYaw * this.lookW, b = -this.lookPitch * this.lookW, sx = Math.cos(hy), sz = -Math.sin(hy);
     for (const [n, k] of [['neck1', .25], ['neck2', .3], ['head', .45]]) { qAxis(Q, 0, 0, 1, 0, a * k); qAxis(Q, 4, sx, 0, sz, b * k); qMul(Q, 8, Q, 4, Q, 0); rig.turn(this.i(n), Q, 8); }
     this.eyes(dt, wrap(dy - a), dp + b);
   }
@@ -167,7 +167,7 @@ export class Animator {
         // bone rotation that brings the hand's own grip frame onto the wanted one
         Q[4] = -H.q[0]; Q[5] = -H.q[1]; Q[6] = -H.q[2]; Q[7] = H.q[3]; qMul(Q, 8, Q, 0, Q, 4);
         // wrist = grip point - R * (knuckle offset + point inside the grip frame)
-        const m = H.mcp; qRot(V, 0, Q, 8, m.x, m.y, m.z); const ox = g.off[0] * (s === 'L' ? 1 : -1); qRot(V, 3, Q, 0, ox, g.off[1], g.off[2]); const x = v1.x - V[0] - V[3], y = v1.y - V[1] - V[4], z = v1.z - V[2] - V[5];
+        const m = H.mcp; qRot(V, 0, Q, 8, m.x, m.y, m.z); const ox = g.off[0] * (s === 'L' ? 1 : -1); qRot(V, 3, Q, 0, ox, g.off[1] + (g.pose?.lift || 0), g.off[2]); const x = v1.x - V[0] - V[3], y = v1.y - V[1] - V[4], z = v1.z - V[2] - V[5];
         // the shoulder girdle helps with far reaches
         const W = rig.wp, dx = x - W[a * 3], dy = y - W[a * 3 + 1], dz = z - W[a * 3 + 2], L = def.len[a] + def.len[f], D = Math.hypot(dx, dy, dz); if (D > L * .9) { const k = clamp((D / L - .9) * 1.6, 0, .32) * g.w; const cx = W[a * 3] - W[c * 3], cy = W[a * 3 + 1] - W[c * 3 + 1], cz = W[a * 3 + 2] - W[c * 3 + 2], cl = Math.hypot(cx, cy, cz); qFromTo(Q, 16, cx / cl, cy / cl, cz / cl, ...norm(cx / cl + dx / D * k, cy / cl + dy / D * k, cz / cl + dz / D * k)); rig.turn(c, Q, 16); }
         let px, py, pz; const sg = s === 'L' ? 1 : -1; if (g.pole) { this.local(g.pole, v2); px = v2.x; py = v2.y; pz = v2.z; } else { px = W[a * 3] + sg * .28; py = W[a * 3 + 1] - .55; pz = W[a * 3 + 2] - .12; }

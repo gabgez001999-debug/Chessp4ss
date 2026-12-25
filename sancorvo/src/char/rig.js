@@ -215,6 +215,9 @@ export const SHAPES = {
   /** bar across the palm: steering wheel rim, handle, tube. `tilt` turns it diagonally over the palm */
   bar: (r, y = .012, z = -.004, tilt = .0) => (px, py, pz) => { const c = Math.cos(tilt), sn = Math.sin(tilt), q = pz * c - px * sn; return len(py - y - r, q - z) - r; },
   box: (hx, hy, hz, cx, cy, cz, r = .004, rot = 0) => (x, y, z) => { if (rot) { const c = Math.cos(rot), s = Math.sin(rot), X = x - cx, Z = z - cz; x = cx + X * c + Z * s; z = cz - X * s + Z * c; } const a = Math.abs(x - cx) - hx + r, b = Math.abs(y - cy) - hy + r, c = Math.abs(z - cz) - hz + r; return len(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, b, c), 0) - r; },
+  /** steering wheel: a tube bent to radius R. `al` = how far the palm lies over the front of the rim, `tilt` = rim runs diagonally over the palm */
+  rim: (R, r, y0, z0, al, tilt) => { const ct = Math.cos(tilt), st = Math.sin(tilt), ca = Math.cos(al), sa = Math.sin(al); return (x, y, z) => { y -= y0; z -= z0; const u = x * ct + z * st, w = -x * st + z * ct, ra = R - y * sa + w * ca, ax = y * ca + w * sa; return len(len(ra, u) - R, ax) - r; }; },
+  ball: (r, cx, cy, cz) => (x, y, z) => len(x - cx, y - cy, z - cz) - r,
   union: (...f) => (x, y, z) => Math.min(...f.map(g => g(x, y, z))),
 };
 export function mixHand(a, b, t, out) {
