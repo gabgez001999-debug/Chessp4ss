@@ -200,6 +200,7 @@ export class Face {
     if (this.lip) { const t = this.clock() * this.lip.fps, i = Math.floor(t), u = t - i, d = this.lip.d; if (i >= d.length - 1) this.lip = null; else if (i >= 0) { this.lip.names.forEach((k, j) => { L[k] = (d[i][j] * (1 - u) + d[i + 1][j] * u) * this.amt; }); talking = 1; } }
     this.blink -= dt; if (this.blink < 0) { this.b = .17; this.blink = rnd() < .15 ? .28 : 1.6 + rnd() * 3.6; } this.b = Math.max(0, this.b - dt); const bl = Math.max(this.b > 0 ? Math.sin(clamp(1 - this.b / .17) * Math.PI) : 0, this.shut);
     for (const k of n) { const m = this.mood[k] || 0; c[k] = damp(c[k] || 0, m, 7, dt); const l = L[k] || 0; F[k] = clamp(c[k] * (k === 'smile' || k === 'frown' ? 1 - talking * .35 : 1) + l, 0, 1.15); }
+    { const j = F.jaw, s = F.scream; F.jaw = Math.min(j * .62, .60 - s * .22); F.wide = Math.min(F.wide, .75); const q = F.pucker + F.funnel; if (q > .8) { F.pucker *= .8 / q; F.funnel *= .8 / q; } }   // nobody unhinges the jaw to speak
     F.blinkL = Math.max(F.blinkL, bl); F.blinkR = Math.max(F.blinkR, bl); this.h.updateFace();
   }
   set(m) { this.mood = m; }

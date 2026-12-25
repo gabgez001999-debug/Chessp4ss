@@ -24,7 +24,7 @@ window.h = h; window.THREE = THREE; window.HANDS = HANDS;
 for (const kv of (q.get('face') || '').split(',')) { const [k, v] = kv.split(':'); if (k) h.face[k] = +v; }
 h.updateFace(); rig.fk(); rig.twist(); rig.write();
 const v = q.get('view') || 'full', cam = new THREE.PerspectiveCamera(v === 'full' ? 30 : 22, W / H, .05, 50), hd = rig.pos(rig.i('head'), new THREE.Vector3()), hn = rig.pos(rig.i('mi1L'), new THREE.Vector3());
-const yaw = +(q.get('yaw') || 25) * Math.PI / 180, pit = +(q.get('pitch') || 3) * Math.PI / 180; let c = v === 'full' ? new THREE.Vector3(0, .95, 0) : v === 'face' ? hd.clone().add(new THREE.Vector3(0, .07, .05)) : hn, D = +(q.get('dist') || (v === 'full' ? 4 : v === 'face' ? .95 : .7));
+const yaw = +(q.get('yaw') || 25) * Math.PI / 180, pit = +(q.get('pitch') || 3) * Math.PI / 180; let c = v === 'full' ? new THREE.Vector3(0, .95, 0) : v === 'face' ? hd.clone().add(new THREE.Vector3(0, +(q.get('cy') || .07), .05)) : hn, D = +(q.get('dist') || (v === 'full' ? 4 : v === 'face' ? .95 : .7));
 cam.position.set(c.x + Math.sin(yaw) * Math.cos(pit) * D, c.y + Math.sin(pit) * D, c.z + Math.cos(yaw) * Math.cos(pit) * D); cam.lookAt(c);
 window.draw = () => { r.render(s, cam); };
 // ?sheet=pose,pose,... : every pose from three sides (back, palm, thumb side) in one picture

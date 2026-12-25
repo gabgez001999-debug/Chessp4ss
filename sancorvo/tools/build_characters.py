@@ -48,7 +48,7 @@ CAST = {
         detail={'head/head-oval': .55, 'cheek/l-cheek-bones-incr': .35, 'mouth/mouth-lowerlip-volume-incr': .4, 'mouth/mouth-upperlip-volume-incr': .35,
                 'nose/nose-point-width-decr': .35, 'nose/nose-scale-horiz-decr': .2, 'eyes/l-eye-scale-incr': .25, 'eyes/l-eye-corner2-up': .35, 'chin/chin-width-decr': .25,
                 'chin/chin-prominent-incr': .15, 'ears/l-ear-wing-decr': .4, 'head/head-fat-decr': .2},
-        skin='young_lightskinned_female_diffuse2.png', tan=(.86, .74, .64), eye='brown', brow='eyebrow006', lash='eyelashes01', teeth='teeth_base', lips=(.62, .22, .22, .35),
+        skin='young_lightskinned_female_diffuse2.png', tan=(.86, .74, .64), eye='brown', brow='eyebrow002', line=.15, lash='eyelashes01', teeth='teeth_base', lips=(.62, .22, .22, .35),
         hair='ponytail01', haircol=(.36, .27, .24), wear=['clothes/female_casualsuit01', 'clothes/shoes06'], hero=True),
     'kane': dict(gender=1, age=.8, race=dict(caucasian=1.), muscle=.55, weight=.62, height=.66, prop=.6,
         detail={'head/head-square': .45, 'chin/chin-width-incr': .4, 'chin/chin-prominent-incr': .3, 'neck/neck-double-incr': .35, 'nose/nose-scale-vert-incr': .3, 'nose/nose-hump-incr': .4,
@@ -337,6 +337,24 @@ PRINTS = {   # printed by body position (metres)
 }
 
 
+def hairline(H, D, ear, ang):
+    """Turns the front of the hair about the ear axis towards the brows: 0 at the crown, `ang` at the hairline. Distance to the skin stays."""
+    from scipy.spatial import cKDTree
+    P, N = D['pos'], D['nrm']; T = cKDTree(P); p = H['pos'].copy(); q0 = T.query(p)[1]; d0 = ((p - P[q0]) * N[q0]).sum(1)
+    y, z = p[:, 1] - ear[1], p[:, 2] - ear[2]; f = np.arctan2(z, y); k = np.clip(f / .95, 0, 1); k = k * k * (3 - 2 * k) * ang * np.clip((y + .01) / .05, 0, 1); c, s = np.cos(k), np.sin(k)
+    p[:, 1] = ear[1] + y * c - z * s; p[:, 2] = ear[2] + z * c + y * s
+    m = k > 1e-4
+    for _ in range(3):
+        dd, ii = T.query(p[m], k=4); w = 1 / (dd + 1e-4); w /= w.sum(1, keepdims=True); n = (N[ii] * w[..., None]).sum(1); n /= np.linalg.norm(n, axis=1, keepdims=True); e = (((p[m][:, None] - P[ii]) * N[ii]).sum(2) * w).sum(1); p[m] += n * (np.minimum(d0[m], .03) - e)[:, None] * .8
+    print('hairline moved %d points, up to %.1f mm' % (m.sum(), np.linalg.norm(p - H['pos'], axis=1).max() * 1000)); H['pos'] = p
+
+
+def iris(im, s):
+    """MakeHuman's brown eye is brick red: a warm brown with some gold suits better."""
+    if s['eye'] != 'brown': return im
+    a = np.asarray(im, np.float32) / 255; r, g, b = a[..., 0], a[..., 1], a[..., 2]; red = np.clip((r - b - .10) / .12, 0, 1) * np.clip((.75 - g) / .2, 0, 1); L = r * .62 + g * .5; c = np.dstack([L * 1.02, L * .66, L * .38]); return Image.fromarray(np.uint8(np.clip(a * (1 - red[..., None]) + c * red[..., None], 0, 1) * 255 + .5))
+
+
 def hair_map(s):
     d = mh.MD + 'hair/' + s['hair'] + '/'
     f = f"{d}{s['hair']}_diffuse.png"
@@ -452,6 +470,7 @@ def build(name):
     for d in (J, T):
         for k in d: d[k] = d[k] * z
     parts['wear0']['neck'] = J['neck1'][1]
+    if s.get('line'): hairline(parts['hair'], parts['head'], J['head'] + np.array([0, .045, .005]), s['line'])
     return s, parts, J, T
 
 
@@ -490,7 +509,7 @@ def hero(name):
         toimg(a).resize((size, size), Image.LANCZOS).save(OUT + f'{name}_wear{i}.webp', quality=84, method=6)
         toimg(n).resize((size // 2, size // 2), Image.LANCZOS).save(OUT + f'{name}_wear{i}n.webp', quality=84, method=6)
     hair_map(s).resize((1024, 1024), Image.LANCZOS).save(OUT + name + '_hair.webp', quality=86, method=6, exact=True)
-    img(mh.MD + f"eyes/materials/{s['eye']}_eye.png").convert('RGB').resize((512, 512), Image.LANCZOS).point(lambda v, g=s.get('eyegain', 1): int(v * (g + (1 - g) * v / 255))).save(OUT + name + '_eye.webp', quality=90, method=6)
+    iris(img(mh.MD + f"eyes/materials/{s['eye']}_eye.png").convert('RGB').resize((512, 512), Image.LANCZOS), s).point(lambda v, g=s.get('eyegain', 1): int(v * (g + (1 - g) * v / 255))).save(OUT + name + '_eye.webp', quality=90, method=6)
     bd = np.asarray(img(mh.MD + f"eyebrows/{s['brow']}/{s['brow']}.png").convert('RGBA').resize((256, 256), Image.LANCZOS), np.float32) / 255
     bd = bd.copy(); bd[..., :3] = np.clip(bd[..., :3] * np.array(s.get('browcol', (1, 1, 1)), np.float32), 0, 1)
     Image.fromarray(np.uint8(bd * 255), 'RGBA').save(OUT + name + '_brow.webp', quality=88, exact=True)
@@ -600,7 +619,7 @@ def crowd(name):
             col = np.where(top[..., None], np.array([.10, .125, .21]), np.array([.05, .06, .095])); m = np.clip(l / np.median(l[top]), .25, 1.7) if top.any() else 1
             m = np.where(top[..., None], m, np.clip(l / np.median(l[leg]), .3, 1.7)); a = np.where((top | leg)[..., None] & ~hot, col * m, a).astype(np.float32); 
         put(f'wear{i}', toimg(a), toimg(n)); zone[f'wear{i}'] = ZONES.get(base)
-    put('hair', hair_map(s)); put('eye', img(mh.MD + f"eyes/materials/{s['eye']}_eye.png").convert('RGB'))
+    put('hair', hair_map(s)); put('eye', iris(img(mh.MD + f"eyes/materials/{s['eye']}_eye.png").convert('RGB'), s))
     bd = np.asarray(img(mh.MD + f"eyebrows/{s['brow']}/{s['brow']}.png").convert('RGBA'), np.float32) / 255; bd = bd.copy(); bd[..., :3] = np.clip(bd[..., :3] * np.array(s.get('browcol', (1, 1, 1)), np.float32) * .8, 0, 1); bd[..., 3] = np.clip(bd[..., 3] * 1.6, 0, 1); put('brow', Image.fromarray(np.uint8(bd * 255), 'RGBA'))
     for i, k in enumerate(PAL): A[960:1024, 832 + 24 * i:856 + 24 * i, :3] = PAL[k]
     A[704:960, 320:704, 3] = 1

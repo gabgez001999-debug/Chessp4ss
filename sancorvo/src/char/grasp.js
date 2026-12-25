@@ -6,7 +6,7 @@ import { HOLD, FRAME, RIM } from './person.js';
 import { clamp } from '../core/m.js';
 const FI = ['in', 'mi', 'ri', 'pi'], len = Math.hypot;
 const quat = (ax, an) => new THREE.Quaternion().setFromAxisAngle(ax, an);
-class Hand {
+export class Hand {
   constructor(model, s = 'R') {
     const d = this.d = model.def, F = this.F = fleshOf(model), H = this.H = d.hand[s], o = this.o = d.p('mi1' + s); this.s = s; this.sg = s === 'L' ? 1 : -1; this.f = {};
     const near = i => { const x = F.p[i * 3] - o.x, y = F.p[i * 3 + 1] - o.y, z = F.p[i * 3 + 2] - o.z; return x * H.f.x + y * H.f.y + z * H.f.z > -.078; };
@@ -45,7 +45,7 @@ export function solveGrips(model, kinds, s = 'R') {
     for (const f of FI) g[f] = kind === 'pistol' && f === 'in' ? null : h.curl(f, S, kind === 'flat' || kind === 'thigh' || kind === 'cheek' ? { spread: { in: -.10, mi: -.02, ri: .05, pi: .14 }[f], start: HANDS.flat[f], max: [.6, .5, .4] } : {});
     let goals, T = S; if (kind === 'wheel') { const ct = Math.cos(RIM.tilt), st = Math.sin(RIM.tilt), ca = Math.cos(RIM.al), sa = Math.sin(RIM.al); goals = [.056, .064, .072].flatMap(u0 => [-2.2, -1.9, -2.5].map(ph => { const u = u0 * k, R = .177, sag = Math.sqrt(R * R - u * u) - R, rr = sag + Math.cos(ph) * .024, ax = Math.sin(ph) * .024, y = -rr * sa + ax * ca, w = rr * ca + ax * sa; return [u * ct - w * st, RIM.y + lift + y, RIM.z + u * st + w * ct]; })); } else if (bar) { const y = bar[1] + 2 * bar[0] + lift; T = join(S, h.caps(g, ['in', 'mi'])); goals = [[.026, y + .024, .002], [.018, y + .026, -.002], [.034, y + .016, -.002]]; }
     else if (kind === 'pistol') { const U = up(FRAME, lift); g.in = h.curl('in', up(SHAPES.box(.014, .0045, .004, .032, .0275, .0365, .002), lift), { start: [0, .02, .30, .20], max: [.30, 1.35, .75], spread: -.02 }); T = join(U, h.caps(g, ['mi'])); goals = [[.030, .0515 + lift, -.002], [.038, .051 + lift, .006]]; }
-    else if (kind === 'phone') { const R = -.55, c = Math.cos(R), s = Math.sin(R); goals = [-.01, .01, .03, .05].flatMap(X => [[.01 + X * c - -.043 * s, .029 + lift, .002 + X * s + -.043 * c], [.01 + X * c - -.034 * s, .038 + lift, .002 + X * s + -.034 * c]]); }
+    else if (kind === 'phone') { const R = .55, c = Math.cos(R), s = Math.sin(R); goals = [-.01, .01, .03, .05].flatMap(X => [[-.01 + X * c - -.043 * s, .029 + lift, .002 + X * s + -.043 * c], [-.01 + X * c - -.034 * s, .038 + lift, .002 + X * s + -.034 * c]]); }
     else if (kind === 'fore') goals = [[.050, .034 + lift, -.024], [.062, .034 + lift, -.024]]; else if (kind === 'knob') { const u = new THREE.Vector3(.55, .30, -.78).normalize().multiplyScalar(.033); goals = [[.004 + u.x, .038 + lift + u.y, -.004 + u.z]]; } else if (kind === 'cheek') goals = [[.066 * k, lift + .026, -.026], [.070 * k, lift + .030, -.014], [.062 * k, lift + .022, -.034]]; else if (kind === 'flat' || kind === 'thigh') goals = [[.070 * k, lift - .012, -.026], [.076 * k, lift - .012, -.010], [.066 * k, lift - .016, -.018]];
     g.th = h.thumb(T, goals); out[kind] = g;
   } return out;

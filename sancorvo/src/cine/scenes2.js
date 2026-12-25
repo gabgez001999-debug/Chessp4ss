@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { ground, warp } from '../world/layout.js';
 import { clamp, lerp, damp, wrap, rnd, smooth, ease } from '../core/m.js';
 import { MOOD, gripQuat } from '../char/anim.js';
-import { grip } from '../char/person.js';
+import { grip, PAT } from '../char/person.js';
 import { fleshOf } from '../char/flesh.js';
 import { Held, phoneLook, boxCarry, parcelMesh, wrenchMesh } from '../char/held.js';
 import { TARP, sheetY, pressTarp, crateGeo } from '../world/sets.js';
@@ -68,8 +68,8 @@ const Y = new THREE.Vector3(0, 1, 0);
 function pats(c, who, whom, s, times, done) {
   let t = 0, i = 0; const H = V(), F = V(), S = V(), side = s === 'R' ? 1 : -1, hit = () => { const p = S; whom.poke({ x: p.x, y: p.y, z: p.z }, { x: -side * F.z, y: 0, z: side * F.x }, .011, .052); whom.flinch.v[2] += -side * 1.5; whom.flinch.v[1] += side * 1.2; c.sfx('punch1', p, .42, 1.9); done?.(i); };
   return touch(c, who, s, (dt, sd) => {
-    t += sd; whom.bone('head', H); const r = whom.human.rig, hq = r.i('head') * 4, qh = new THREE.Quaternion(r.wq[hq], r.wq[hq + 1], r.wq[hq + 2], r.wq[hq + 3]).premultiply(whom.human.group.quaternion), up = V().set(0, 1, 0).applyQuaternion(qh); F.set(0, 0, 1).applyQuaternion(qh); const l = V().set(side, 0, 0).applyQuaternion(qh), o = V().copy(H).addScaledVector(F, .052).addScaledVector(l, .22).addScaledVector(up, -.022); const n = V().copy(l).addScaledVector(F, .35).normalize(), d = skinAlong(whom, ['head'], o, V().copy(n).negate(), .02), D = Number.isFinite(d) ? d : .14; S.copy(o).addScaledVector(n, -(D + .02)); const T = times[i], e = T === undefined ? times[times.length - 1] : T; let away; if (T !== undefined && t >= T) { hit(); i++; } if (i === 0) away = lerp(.20, 0, smooth(times[0] - .20, times[0], t)); else if (i < times.length) { const u = clamp((t - times[i - 1]) / (times[i] - times[i - 1])); away = .075 * Math.sin(Math.PI * clamp((u - .25) / .75)) * (u > .25 ? 1 : 0); } else away = t < e + .34 ? 0 : lerp(0, .22, smooth(e + .34, e + .62, t)); return { p: V().copy(S).addScaledVector(n, away - (away ? 0 : .004)), n, f: V().copy(up).addScaledVector(F, -1.05) };
-  }, { speed: 16, kind: 'cheek' });
+    t += sd; whom.bone('head', H); const r = whom.human.rig, hq = r.i('head') * 4, qh = new THREE.Quaternion(r.wq[hq], r.wq[hq + 1], r.wq[hq + 2], r.wq[hq + 3]).premultiply(whom.human.group.quaternion), up = V().set(0, 1, 0).applyQuaternion(qh); F.set(0, 0, 1).applyQuaternion(qh); const l = V().set(side, 0, 0).applyQuaternion(qh), o = V().copy(H).addScaledVector(F, PAT.at[2]).addScaledVector(l, .22).addScaledVector(up, PAT.at[1]); const n = V().copy(l).addScaledVector(F, PAT.turn).normalize(), d = skinAlong(whom, ['head'], o, V().copy(n).negate(), .02), D = Number.isFinite(d) ? d : .14; S.copy(o).addScaledVector(n, -(D + .02)); const T = times[i], e = T === undefined ? times[times.length - 1] : T; let away; if (T !== undefined && t >= T) { hit(); i++; } if (i === 0) away = lerp(.20, 0, smooth(times[0] - .20, times[0], t)); else if (i < times.length) { const u = clamp((t - times[i - 1]) / (times[i] - times[i - 1])); away = .075 * Math.sin(Math.PI * clamp((u - .25) / .75)) * (u > .25 ? 1 : 0); } else away = t < e + .34 ? 0 : lerp(0, .22, smooth(e + .34, e + .62, t)); return { p: V().copy(S).addScaledVector(n, away), n, f: V().copy(up).multiplyScalar(PAT.up).addScaledVector(F, -1) };
+  }, { speed: 16, kind: 'pat' });
 }
 export const harbour = {
   blackout: true,

@@ -14,7 +14,9 @@ let ctrl = null, ids = 1;
 // what hands close around, in the grip frame (see rig.js): x = to the thumb, y = out of the palm, z = to the finger tips
 const GRIP_ = SHAPES.box(.056, .0145, .0245, -.010, .0275, -.0166, .006, .165), FRAME_ = SHAPES.union(GRIP_, SHAPES.box(.022, .0135, .055, .032, .0275, .006, .003), SHAPES.box(.022, .013, .09, .072, .0275, .042, .003));
 export const RIM = { al: .62, tilt: .22, y: .0275, z: -.004 };
-export const HOLD = { wheel: SHAPES.rim(.177, .0155, RIM.y, RIM.z, RIM.al, RIM.tilt), thigh: (x, y) => Math.hypot(x, y - .085) - .085, bar: SHAPES.bar(.011, .010, -.008, .25), pistol: GRIP_, phone: SHAPES.box(.074, .0045, .036, .01, .027, .002, .003, -.55), fore: SHAPES.box(.11, .020, .019, 0, .031, .004, .008), tube: SHAPES.bar(.016, .012, -.005, .2), knob: SHAPES.ball(.0245, .004, .038, -.004), flat: (x, y) => -y, cheek: SHAPES.ball(.080, 0, .080, -.020) }; export const FRAME = FRAME_;
+/** where a patting palm lies on a cheek, seen from the head: height and depth of the palm, how far the fingers point up, how far it turns to the front */
+export const PAT = { at: [0, -.032, .055], up: .40, turn: .20 };
+export const HOLD = { wheel: SHAPES.rim(.177, .0155, RIM.y, RIM.z, RIM.al, RIM.tilt), thigh: (x, y) => Math.hypot(x, y - .085) - .085, bar: SHAPES.bar(.011, .010, -.008, .25), pistol: GRIP_, phone: SHAPES.box(.074, .0045, .036, -.01, .027, .002, .003, .55), fore: SHAPES.box(.11, .020, .019, 0, .031, .004, .008), tube: SHAPES.bar(.016, .012, -.005, .2), knob: SHAPES.ball(.0245, .004, .038, -.004), flat: (x, y) => -y, cheek: SHAPES.ball(.080, 0, .080, -.020) }; export const FRAME = FRAME_;
 /** finger pose for a thing plus `lift`: how much farther out of the palm it sits because of the flesh (solved offline from the real skin, tools/build_grips.mjs) */
 const grips = new Map(), grip = (def, s, k) => {
   if (def.grips?.[s]?.[k]) return def.grips[s][k]; const key = (def.uid ??= ids++) + s + k; let g = grips.get(key); if (g) return g; g = solveGrip(def, s, HOLD[k] || HOLD.tube);

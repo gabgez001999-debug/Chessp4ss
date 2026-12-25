@@ -10,7 +10,7 @@ export const U = {
   uFogSun: { value: new THREE.Color(1, .75, .5) },
   uFogDen: { value: .0012 },
   uFogH: { value: new THREE.Vector2(0, .012) },   // base height, falloff
-  uRain: { value: 0 },
+  uRain: { value: 0 }, uMsaa: { value: 1 },
   uNight: { value: 0 },
   uWaterY: { value: -.6 },
   uUnder: { value: 0 },
@@ -143,7 +143,7 @@ export function patch(mat, opts = {}) {
     }
     if (opts.skin) f = rep(f, '#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, .62, .58), clamp(uFlush + max(vDent, 0.) * .55, 0., 1.) * SKINK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.34))) * vec3(1.85, 1.5, 1.28), clamp(-vDent, 0., 1.) * .6 * SKINK);');
     // a face that turned inside out in a sharp bend (elbow, armpit) is the bottom of a deep fold: no light gets there
-    if (opts.dents && !opts.hair) f = rep(f, '#include <opaque_fragment>', '{ vec3 ng = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); outgoingLight *= mix(1., mix(.10, 1., smoothstep(-.25, .30, dot(ng, normalize(vNormal)))), step(vViewPosition.z, 9.)); }\n#include <opaque_fragment>');
+    if (opts.dents && !opts.hair) f = rep(f, '#include <opaque_fragment>', '{ vec3 ng = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); outgoingLight *= mix(1., mix(.55, 1., smoothstep(-.25, .30, dot(ng, normalize(vNormal)))), step(vViewPosition.z, 9.)); }\n#include <opaque_fragment>');
     if (opts.end) f = rep(f, '#include <opaque_fragment>', opts.end + '\n#include <opaque_fragment>');
     if (opts.key === 'crowd') f = '#define CROWD\n' + f;
     if (opts.debug) console.log(f);

@@ -132,5 +132,5 @@ export class CarLook {
     this.uploadLattice(); return mx;
   }
   repair() { this.lat.fill(0); this.uploadLattice(); this.u.uSmash.value.set(0, 0, 0, 0); this.u.uGone.value.fill(0); this.u.uCrack.value.forEach(c => c.set(0, 0, 0, 0)); for (let i = 1; i < 7; i++) { this.HP[i].w = 0; this.open[i] = 0; } }
-  dispose() { this.group.removeFromParent(); this.def.dispose(); for (const m of [this.body, this.glass]) m.material.dispose(); this.mWheel.dispose(); }
+  dispose() { this.group.removeFromParent(); this.def.dispose(); this.tyres.dispose(); for (const m of [this.body, this.glass]) m.material.dispose(); this.mWheel.dispose(); }
 }

@@ -12,7 +12,8 @@ export class Held {
   attach() { const r = this.p.human.rig, i = r.i('hand' + this.s) * 4, j = r.i('mi1' + this.s) * 3, F = this.p.human.model.def.hand[this.s]; q.set(r.wq[i], r.wq[i + 1], r.wq[i + 2], r.wq[i + 3]).multiply(q2.fromArray(F.q)); b.set(0, this.p.anim.hands[this.s].pose?.lift || 0, 0).applyQuaternion(q); this.m.matrix.compose(a.set(r.wp[j], r.wp[j + 1], r.wp[j + 2]).add(b), q, one); this.after?.(q); this.m.matrixWorldNeedsUpdate = true; }
   drop() { this.m.removeFromParent(); this.end?.(); if (this.p.held === this) { this.p.held = null; if (this.p.anim.hold === this.fn) this.p.anim.hold = null; this.p.anim.release(this.s, 7); } }
 }
-const PC = [.01, .027, .002], TURN = .55; let geo = null, mats = null;
+const PC = [.01, .027, .002], TURN = .55, L0 = V();   // the phone lies slanted across the palm: fingers = .52 long axis + .85 (palm x long axis)
+let geo = null, mats = null;
 const round = (w, h, r) => { const s = new THREE.Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); return s; };
 /** a telephone, 148 x 72 x 9 mm, screen away from the palm */
 export function phoneMesh() {
@@ -27,13 +28,13 @@ function earSpot(model) {
 /** telephone at the right ear, held there while the head moves */
 export function phoneCall(p) {
   const h = new Held(p, 'R', phoneMesh()), spot = earSpot(p.human.model), rig = p.human.rig, i = rig.i('head'); h.fn = () => {
-    const k = i * 4; q.set(rig.wq[k], rig.wq[k + 1], rig.wq[k + 2], rig.wq[k + 3]); a.copy(spot).applyQuaternion(q); a.x += rig.wp[i * 3]; a.y += rig.wp[i * 3 + 1]; a.z += rig.wp[i * 3 + 2]; b.set(1, 0, 0).applyQuaternion(q); c.set(0, .148, .989).applyQuaternion(q); const g = p.human.group; a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion);
+    const k = i * 4; q.set(rig.wq[k], rig.wq[k + 1], rig.wq[k + 2], rig.wq[k + 3]); a.copy(spot).applyQuaternion(q); a.x += rig.wp[i * 3]; a.y += rig.wp[i * 3 + 1]; a.z += rig.wp[i * 3 + 2]; b.set(1, 0, 0).applyQuaternion(q); c.set(0, .942, .335).applyQuaternion(q); const g = p.human.group; a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion);
     p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7 });
   }; p.anim.hold = h.fn; return h;
 }
 /** telephone in front of the chest, eyes on it */
 export function phoneLook(p) {
-  const h = p.held?.m.screen ? p.held : new Held(p, 'R', phoneMesh()), rig = p.human.rig, i = rig.i('chest'); h.fn = () => { a.set(-.06, rig.wp[i * 3 + 1] - .02, rig.wp[i * 3 + 2] + .33); const g = p.human.group; b.set(.18, .55, -.82).normalize(); c.set(.35, .75, .56).normalize(); a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion); p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7 }); (h.eye ??= V()).copy(a); p.anim.look = h.eye; }; p.anim.hold = h.fn; return h;
+  const h = p.held?.m.screen ? p.held : new Held(p, 'R', phoneMesh()), rig = p.human.rig, i = rig.i('chest'); h.fn = () => { a.set(-.06, rig.wp[i * 3 + 1] - .02, rig.wp[i * 3 + 2] + .33); const g = p.human.group; b.set(.18, .55, -.82).normalize(); c.set(0, 1, 0).addScaledVector(b, -b.y).normalize(); c.multiplyScalar(.5227).add(L0.crossVectors(b, c).multiplyScalar(.8525 / .5227)).normalize(); a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion); p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7 }); (h.eye ??= V()).copy(a); p.anim.look = h.eye; }; p.anim.hold = h.fn; return h;
 }
 
 // ---------------------------------------------------------------- a bag on two straps

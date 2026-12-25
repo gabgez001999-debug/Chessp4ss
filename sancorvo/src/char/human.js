@@ -3,6 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { loadPack, loadTex, loadJSON, base } from '../core/assets.js';
 import { patch, makeDents, U } from '../render/common.js';
 import { RigDef, Rig } from './rig.js';
+import { clamp } from '../core/m.js';
 
 const dir = base + 'char/';
 const cache = new Map();
@@ -46,11 +47,36 @@ function neck(geo, R = .075) {
   }
   s.morphAttributes.position = P.map(a => new THREE.BufferAttribute(a, 3)); s.morphAttributes.normal = N.map(a => new THREE.BufferAttribute(a, 3)); s.morphTargetsRelative = true;
 }
+/** Skin that meets cloth dives a little under it, so no corner of a neck or an arm peeks out through a collar or a hem. */
+function tuck(geo, reach = .020, deep = .005) {
+  const cell = new Map(), key = (x, y, z) => Math.floor(x / reach) * 73856093 ^ Math.floor(y / reach) * 19349663 ^ Math.floor(z / reach) * 83492791, lock = new Set();
+  for (const k in geo) { const p = geo[k].attributes.position; if (k.startsWith('wear')) for (let i = 0; i < p.count; i++) { const q = key(p.getX(i), p.getY(i), p.getZ(i)); let l = cell.get(q); if (!l) cell.set(q, l = []); l.push(p.getX(i), p.getY(i), p.getZ(i)); } else if (k === 'head' || k === 'mouth') for (let i = 0; i < p.count; i++) lock.add(place(p, i)); }
+  for (const k of ['skin', 'hand']) {
+    const p = geo[k]?.attributes.position, n = geo[k]?.attributes.normal; if (!p) continue; for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (lock.has(place(p, i))) continue; let m = reach * reach, cx = 0, cy = 0, cz = 0, hit = false; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const l = cell.get(key(x + a * reach, y + b * reach, z + c * reach)); if (l) for (let j = 0; j < l.length; j += 3) { const d = (l[j] - x) ** 2 + (l[j + 1] - y) ** 2 + (l[j + 2] - z) ** 2; if (d < m) { m = d; cx = l[j]; cy = l[j + 1]; cz = l[j + 2]; hit = true; } } }
+      if (!hit) continue; const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i), s = (x - cx) * nx + (y - cy) * ny + (z - cz) * nz, t2 = Math.max(0, m - s * s) / (reach * reach), go = Math.min(s + deep, .014) * (1 - t2 * t2); if (go > 0) p.setXYZ(i, x - nx * go, y - ny * go, z - nz * go);
+    }
+  }
+}
 /** the part called mouth also holds strips of outer skin: only its largest piece is really inside */
 function inside(g) {
   const p = g.attributes.position, ix = g.index, at = new Map(), up = [], root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, n = new Map(); for (let i = 0; i < p.count; i++) { const k = place(p, i); if (!at.has(k)) at.set(k, i); up[i] = at.get(k); }
   for (let i = 0; i < ix.count; i += 3) { const a = root(ix.getX(i)); up[root(ix.getX(i + 1))] = a; up[root(ix.getX(i + 2))] = root(a); } for (let i = 0; i < p.count; i++) { const r = root(i); n.set(r, (n.get(r) || 0) + 1); }
   const big = [...n].sort((a, b) => b[1] - a[1])[0][0], rim = new Uint8Array(p.count); for (let i = 0; i < p.count; i++) rim[i] = root(i) === big ? 0 : 1; g.setAttribute('rim', new THREE.BufferAttribute(rim, 1));
+}
+
+/** Inside of elbows and back of knees: soft weights make the cloth cave in and turn inside out in a sharp bend. Split it cleanly along the fold instead, the outside stays soft. */
+function crease(geo, def) {
+  const v = new THREE.Vector3(), u1 = new THREE.Vector3(), u2 = new THREE.Vector3(), inn = new THREE.Vector3(), cut = new THREE.Vector3();
+  for (const s of 'LR') for (const [a, aT, b, bT, c, w] of [['arm', 'armT', 'fore', 'foreT', 'hand', .013], ['thigh', null, 'calf', null, 'foot', .02]]) {
+    const A = def.p(a + s), E = def.p(b + s), H = def.p(c + s), ia = [def.idx[a + s], aT ? def.idx[aT + s] : -1], ib = [def.idx[b + s], bT ? def.idx[bT + s] : -1]; u1.copy(E).sub(A).normalize(); u2.copy(H).sub(E).normalize(); inn.copy(u2).sub(u1); if (a === 'thigh') inn.set(0, 0, -1); inn.addScaledVector(cut.copy(u1).add(u2).normalize(), -inn.dot(cut)).normalize();
+    for (const k in geo) {
+      if (!/^(skin|hand|wear|body)/.test(k)) continue; const { position: p, skinIndex: J, skinWeight: W } = geo[k].attributes, j = J.array, q = W.array; for (let i = 0; i < p.count; i++) {
+        let wa = 0, wb = 0; for (let n = 0; n < 4; n++) { const b0 = j[i * 4 + n], x = q[i * 4 + n]; if (ia.includes(b0)) wa += x; else if (ib.includes(b0)) wb += x; } if (!wa || !wb) continue; v.set(p.getX(i), p.getY(i), p.getZ(i)).sub(E); const along = v.dot(cut), side = v.addScaledVector(cut, -along).dot(inn) / (v.length() || 1), t = clamp((side + .15) / .7), f = t * t * (3 - 2 * t); if (f <= 0) continue;
+        const x = clamp(along / w * .5 + .5), want = x * x * (3 - 2 * x), sum = wa + wb, nb = (wb / sum + (want - wb / sum) * f) * sum, ka = (sum - nb) / wa, kb = nb / wb; for (let n = 0; n < 4; n++) { const b0 = j[i * 4 + n]; if (ia.includes(b0)) q[i * 4 + n] = Math.round(q[i * 4 + n] * ka); else if (ib.includes(b0)) q[i * 4 + n] = Math.round(q[i * 4 + n] * kb); }
+      }
+    }
+  }
 }
 
 const SHELLS = 7;
@@ -81,17 +107,21 @@ function strands() {
   return strandTex;
 }
 export function hairMaterial(map, wet, dent, len) {
-  const m = new THREE.MeshPhysicalMaterial({ map, alphaTest: .3, alphaToCoverage: true, roughness: .78, side: THREE.DoubleSide, specularIntensity: .1 });
+  const m = new THREE.MeshPhysicalMaterial({ map, alphaTest: .05, alphaToCoverage: true, roughness: .78, side: THREE.DoubleSide, specularIntensity: .1 });
   return patch(m, {
-    key: 'hair', hair: true, wet, dents: dent, uniforms: { uHairLen: { value: len }, uStrand: { value: strands() }, uHairSpec: { value: 1 } },
+    key: 'hair', hair: true, wet, dents: dent, uniforms: { uHairLen: { value: len }, uStrand: { value: strands() }, uHairSpec: { value: 1 }, uMsaa: U.uMsaa },
     vertPars: 'attribute float shell; attribute vec3 flow; varying vec3 vFlow; varying float vShell; uniform float uHairLen;',
     vertBegin: 'transformed += (objectNormal * .62 + flow * shell * .95 - vec3(0., shell * .18, 0.)) * shell * uHairLen; vShell = shell;',
     vert: '{ vec3 fl = flow;\n#ifdef USE_SKINNING\n fl = (skinMatrix * vec4(fl, 0.)).xyz;\n#endif\n vFlow = normalize((modelViewMatrix * vec4(fl, 0.)).xyz); }',
-    fragPars: 'uniform sampler2D uStrand;',
+    fragPars: 'uniform sampler2D uStrand; uniform float uMsaa;',
+    // skylight glides along the strands too, so dark hair keeps its texture in the shade
+    end: '{ vec3 Vw = normalize(vViewPosition), T = normalize(vFlow + normal * (hairN - .5) * .5); float tv = dot(T, Vw), nv = clamp(dot(normal, Vw), 0., 1.), sh = pow(max(1. - tv * tv, 0.), 3.) * (.15 + 1.5 * hairN * hairN); outgoingLight += reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.006)) * sh * (.045 + .20 * pow(1. - nv, 3.)); }',
     replace: { '#include <map_fragment>': `#include <map_fragment>
       { vec4 a0 = texture2D(uStrand, vMapUv * vec2(1.9, 2.1)), a1 = texture2D(uStrand, vMapUv * 3.3 + .37); float k = a0.r * .65 + a1.g * .35; hairN = a1.b;
         diffuseColor.a *= vShell < .01 ? 1. : smoothstep(vShell * .62 + .12, vShell * .62 + .30, k);
-        diffuseColor.rgb *= mix(.55, 1.12, vShell) * mix(.78, 1.2, a1.r); }` },
+        diffuseColor.rgb *= mix(.55, 1.12, vShell) * mix(.78, 1.2, a1.r); }`,
+      // hair thins out towards the forehead: keep the soft edge of the texture, spread over the four samples of a pixel plus a little grain
+      '#include <alphatest_fragment>': `{ float a = smoothstep(.10, .92, diffuseColor.a), h = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (uMsaa > .5) { a = clamp(a + (h - .5) * .24, 0., 1.); if (a < .13) discard; } else { if (a < .2 + h * .6) discard; a = 1.; } diffuseColor.a = a; }` },
   });
 }
 
@@ -112,7 +142,7 @@ class HumanModel {
     const m = new HumanModel(); m.name = name;
     const pack = m.pack = await loadPack(dir + name + '.binz');
     m.def = new RigDef(pack.h.bones); m.def.grips = (await (grips ??= loadJSON(base + 'grips.json').catch(() => ({}))))[name]; m.morphs = pack.h.morphs; m.hero = !!pack.h.hero; m.lash = pack.h.lash; m.hairLen = pack.h.hairLen;
-    m.geo = {}; for (const k in pack.h.prims) m.geo[k] = geometry(pack, pack.h.prims[k], m.morphs);
+    m.geo = {}; for (const k in pack.h.prims) m.geo[k] = geometry(pack, pack.h.prims[k], m.morphs); crease(m.geo, m.def); if (m.hero) tuck(m.geo);
     if (m.geo.hair && m.hero) m.geo.hair = shells(m.geo.hair, m.def, SHELLS); if (m.hero) { m.geo.solid = solid(m.geo); const h = m.geo.hair, n = h.index.count / SHELLS, I = []; for (const s of [0, 2, 4, 6]) for (let i = 0; i < n; i++) I.push(h.index.getX(s * n + i)); const q = m.geo.hairLow = new THREE.BufferGeometry(); for (const k in h.attributes) q.setAttribute(k, h.attributes[k]); q.setIndex(I); q.boundingSphere = h.boundingSphere; q.boundingBox = h.boundingBox; }
     const t = {}, L = (k, f, o) => loadTex(dir + `${name}_${f}.webp`, o).then(x => { t[k] = x; });
     if (m.hero) {
@@ -152,7 +182,7 @@ export class Human {
     const t = this.model.tex, { wet, dent, flush } = this;
     const P = o => new THREE.MeshPhysicalMaterial(o), S = o => new THREE.MeshStandardMaterial(o);
     // little light gets behind the lips
-    const oral = { uniforms: { uOral: { value: this.model.oral } }, vertPars: 'varying vec3 vBind; attribute float rim;', vertBegin: 'vBind = position + vec3(rim * 9., 0., 0.);', fragPars: 'varying vec3 vBind; uniform vec4 uOral;', frag: '{ float inM = (1. - smoothstep(.030, .040, abs(vBind.x))) * (1. - smoothstep(.034, .046, abs(vBind.y - uOral.y))); float z = smoothstep(uOral.x - uOral.z, uOral.x + .001, vBind.z); diffuseColor.rgb *= mix(1., .05 + .95 * z * z, inM); }' };
+    const oral = { uniforms: { uOral: { value: this.model.oral } }, vertPars: 'varying vec3 vBind; attribute float rim;', vertBegin: 'vBind = position + vec3(rim * 9., 0., 0.);', fragPars: 'varying vec3 vBind; uniform vec4 uOral; float oralK = 1.;', end: 'outgoingLight = totalDiffuse + (outgoingLight - totalDiffuse) * oralK * oralK;', frag: '{ float inM = (1. - smoothstep(.030, .040, abs(vBind.x))) * (1. - smoothstep(.034, .046, abs(vBind.y - uOral.y))); float z = smoothstep(uOral.x - uOral.z, uOral.x + .001, vBind.z); oralK = mix(1., .05 + .95 * z * z, inM); diffuseColor.rgb *= oralK; }' };
     const skin = (map, n) => {
       const m = P({ map, roughness: .47, metalness: 0, specularIntensity: .72, envMapIntensity: .8 });
       return patch(m, { dents: dent, skin: true, wet, flush, key: n ? 'n' : '', uniforms: n && { skinN: { value: n } }, fragPars: n && 'uniform sampler2D skinN;', replace: n && { '#include <roughnessmap_fragment>': SKIN_ROUGH, '#include <normal_fragment_maps>': SKIN_NORM } });
