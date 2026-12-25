@@ -12,7 +12,7 @@ const V = (x = 0, y = 0, z = 0) => ({ x, y, z }), CELL = 16, key = (a, b) => (a 
 export class Phys {
   static async create(bytes) { await RP.init(bytes); return new Phys(); }
   constructor() {
-    const w = this.w = new RP.World(V(0, -9.81, 0)); w.timestep = DT; w.numSolverIterations = 6; this.q = new RP.EventQueue(true); this.tags = new Map(); this.step_ = []; this.t = 0; this.onHit = null; this.onBreak = null; this.dyn = []; this.grid = new Map();
+    const w = this.w = new RP.World(V(0, -9.81, 0)); w.timestep = DT; w.numSolverIterations = 6; w.integrationParameters.maxCcdSubsteps = 3; this.q = new RP.EventQueue(true); this.tags = new Map(); this.step_ = []; this.t = 0; this.onHit = null; this.onBreak = null; this.dyn = []; this.grid = new Map();
     this._r = new RP.Ray(V(), V(0, -1, 0)); this._h = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, tag: null, col: null }; this.fixed = w.createRigidBody(RP.RigidBodyDesc.fixed());
   }
   tag(col, t) { this.tags.set(col.handle, t); return col; }
@@ -46,8 +46,15 @@ export class Phys {
   }
   /** swept ball, for the camera and for fists */
   ball(x, y, z, dx, dy, dz, r, groups = mask(ALL, G.WORLD | G.VEH), body = null) { const h = this.w.castShape(V(x, y, z), { x: 0, y: 0, z: 0, w: 1 }, V(dx, dy, dz), (this.balls ??= {})[r] ??= new RP.Ball(r), 0, 1, true, undefined, groups, undefined, body || undefined); return h ? { t: h.time_of_impact ?? h.toi ?? h.timeOfImpact, col: h.collider, tag: this.tags.get(h.collider.handle), n: h.normal1 || h.normal2 } : null; }
+  /** a whole wheel lowered onto the world: it climbs a kerb instead of sinking into it. Result like ray(), t measured to the tread */
+  wheel(H, up, left, ang, r, max, body) {
+    const W = this.wheels ??= {}, S = W[r] ??= new RP.Cylinder(.085, r); const c = Math.cos(ang), s = Math.sin(ang), fx = up.y * left.z - up.z * left.y, fy = up.z * left.x - up.x * left.z, fz = up.x * left.y - up.y * left.x; const ax = left.x * c + fx * s, ay = left.y * c + fy * s, az = left.z * c + fz * s; let qx = az, qy = 0, qz = -ax, qw = 1 + ay; const l = Math.hypot(qx, qz, qw); if (l < 1e-4) return null; qx /= l; qz /= l; qw /= l;
+    const h = this.w.castShape(H, { x: qx, y: qy, z: qz, w: qw }, V(-up.x, -up.y, -up.z), S, 0, max, false, undefined, mask(ALL, G.WORLD | G.PROP | G.VEH), undefined, body || undefined); if (!h) return null; const t = h.time_of_impact ?? h.timeOfImpact ?? h.toi; if (!(t > .002)) return null; const n = h.normal1, p = h.witness1, o = this._h; if (n.x * up.x + n.y * up.y + n.z * up.z < .2) return null; o.t = t + r; o.x = p.x; o.y = p.y; o.z = p.z; o.nx = n.x; o.ny = n.y; o.nz = n.z; o.col = h.collider; o.tag = this.tags.get(h.collider.handle); return o;
+  }
   /** closest solid point: skin contact, foot planting */
   near(x, y, z, groups, body = null, col = null) { const h = this.w.projectPoint(V(x, y, z), true, undefined, groups, col || undefined, body || undefined); if (!h) return null; const p = h.point; return { x: p.x, y: p.y, z: p.z, inside: h.isInside, d: Math.hypot(p.x - x, p.y - y, p.z - z), col: h.collider, tag: this.tags.get(h.collider.handle) }; }
+  /** depth of a point inside solid things (0 = free), with the way out; for tests and for pushing things apart */
+  depth(x, y, z, groups = mask(ALL, G.WORLD | G.PROP | G.VEH), body = null, col = null, pred) { const h = this.w.projectPoint(V(x, y, z), false, undefined, groups, col || undefined, body || undefined, pred); if (!h || !h.isInside) return null; const p = h.point; return { d: Math.hypot(p.x - x, p.y - y, p.z - z), x: p.x, y: p.y, z: p.z, tag: this.tags.get(h.collider.handle) }; }
   floor(x, y, z, max = 60, body = null) { return this.ray(x, y, z, 0, -1, 0, max, mask(ALL, G.WORLD | G.PROP | G.VEH), body); }
   contact(a, b) { let P = null; this.w.contactPair(a, b, (m, flip) => { const n = m.numSolverContacts(); if (!n || P) return; let x = 0, y = 0, z = 0; for (let i = 0; i < n; i++) { const p = m.solverContactPoint(i); x += p.x; y += p.y; z += p.z; } const N = m.normal(), s = flip ? -1 : 1; P = { x: x / n, y: y / n, z: z / n, nx: N.x * s, ny: N.y * s, nz: N.z * s }; }); return P; }
   add(o) { this.step_.push(o); return o; } remove(o) { const i = this.step_.indexOf(o); if (i >= 0) this.step_.splice(i, 1); }

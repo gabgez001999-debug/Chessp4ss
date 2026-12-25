@@ -20,16 +20,17 @@ const grips = new Map(), grip = (def, s, k) => {
 };
 export { grip };
 
+const LIE = ['head', 'chest', 'hips', 'calfL', 'calfR', 'foreL', 'foreR'];
 export class Person {
   static async create(game, model, o) { return new Person(game, new Human(await loadModel(model)), o); }
   constructor(game, human, { x = 0, y, z = 0, yaw = 0, hp = 100, style = 'walk', hero = human.model.hero, voice = 0, name = '' } = {}) {
     this.g = game; this.phys = game.phys; this.human = human; this.anim = new Animator(human, { style }); this.face = new Face(human); this.hero = hero; this.name = name; this.voice = voice; this.female = /^f|zoe/.test(human.model.name || '');
     this.pos = new THREE.Vector3(x, y ?? ground(x, z), z); this.vel = V(); this.yaw = yaw; this.hp = this.max = hp; this.state = 'foot'; this.want = { x: 0, z: 0, speed: 0, yaw: null }; this.grounded = true; this.airT = 0; this.fallV = 0; this.dead = false; this.t = 0; this.breath = 1; this.flinch = this.anim.flinch = { x: [0, 0, 0], v: [0, 0, 0] }; this.dents = Array.from({ length: 6 }, () => ({ d: 0, v: 0, t: 0, live: 0 })); this.weapon = null; this.lod = 0; this.turn = 0; this.under = false; this.stamina = 1; this.cool = 0; this.combo = 0; this.mood = MOOD.calm; this.wetK = 0; this.carry = V();
-    human.group.position.copy(this.pos); human.group.rotation.y = yaw; game.scene?.add(human.group); this.anim.ground = (gx, gz) => this.stand && this.stand !== 'ground' ? this.pos.y : ground(gx, gz, this.pos.y + .55); this.anim.onStep = (s, sp) => game.onStep?.(this, s, sp);
+    human.group.position.copy(this.pos); human.group.rotation.y = yaw; game.scene?.add(human.group); this.anim.ground = (gx, gz) => this.stand && this.stand !== 'ground' ? this.pos.y : ground(gx, gz, this.pos.y + .55); this.anim.onStep = (s, sp) => game.onStep?.(this, s, sp); this.anim.guard = () => this.limbs?.();
     const B = this.body = this.phys.w.createRigidBody(RP.RigidBodyDesc.kinematicPositionBased().setTranslation(x, this.pos.y + MID, z)); B.userData = this; this.col = this.phys.tag(this.phys.w.createCollider(RP.ColliderDesc.capsule(H, R).setCollisionGroups(mask(G.CHAR, G.PROP | G.DEB)), B), { kind: 'char', ref: this, mat: 'flesh' });
     if (!ctrl) { ctrl = this.phys.w.createCharacterController(.015); ctrl.setMaxSlopeClimbAngle(.9); ctrl.setMinSlopeSlideAngle(1.0); ctrl.enableAutostep(.40, .12, true); ctrl.enableSnapToGround(.28); ctrl.setApplyImpulsesToDynamicBodies(true); ctrl.setCharacterMass(80); ctrl.setSlideEnabled(true); }
   }
-  bone(n, out) { const i = this.human.rig.i(n) * 3, w = this.human.rig.wp; return out.set(w[i], w[i + 1], w[i + 2]).applyQuaternion(this.human.group.quaternion).add(this.human.group.position); }
+  bone(n, out = new THREE.Vector3()) { const i = this.human.rig.i(n) * 3, w = this.human.rig.wp; return out.set(w[i], w[i + 1], w[i + 2]).applyQuaternion(this.human.group.quaternion).add(this.human.group.position); }
   get head() { return this.bone('head', this._hd ??= V()); }
   fwd(o = V()) { return o.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   place(x, y, z, yaw = this.yaw) { this.pos.set(x, y ?? ground(x, z), z); this.vel.set(0, 0, 0); this.yaw = yaw; this.human.group.position.copy(this.pos); this.human.group.rotation.set(0, yaw, 0); this.body.setTranslation({ x, y: this.pos.y + MID, z }, true); this.grounded = true; this.fallV = 0; }
@@ -43,9 +44,9 @@ export class Person {
     const w = this.human.wet; w.value = this.wetK = Math.max(this.sub > .3 ? 1 : 0, this.wetK - dt * .012, this.g.rain ? Math.min(1, this.g.rain * .9) : 0);
   }
   walk(dt) {
-    const w = this.want, v = this.vel, L = Math.hypot(w.x, w.z), sp = L > .01 ? w.speed * Math.min(1, L) : 0, tx = L > .01 ? w.x / L * sp : 0, tz = L > .01 ? w.z / L * sp : 0; const acc = this.grounded ? (sp > .1 ? 13 : 17) : 2.2, dx = tx - v.x, dz = tz - v.z, D = Math.hypot(dx, dz), k = D > 1e-4 ? Math.min(1, acc * dt / D) : 0; v.x += dx * k; v.z += dz * k;
+    const w = this.want, v = this.vel, L = Math.hypot(w.x, w.z), sp = L > .01 ? w.speed * Math.min(1, L) : 0, tx = L > .01 ? w.x / L * sp : 0, tz = L > .01 ? w.z / L * sp : 0; const acc = this.grounded ? (sp > .1 ? 13 : 17) : 2.2, dx = tx - v.x, dz = tz - v.z, D = Math.hypot(dx, dz), k = D > 1e-4 ? Math.min(1, acc * dt / D) : 0; v.x += dx * k; v.z += dz * k; const lg = this.lunge; if (lg) { if ((lg.t -= dt) <= 0) this.lunge = null; else { v.x = lg.x; v.z = lg.z; } }
     const py = w.yaw ?? (sp > .15 ? Math.atan2(tx, tz) : null), oy = this.yaw; if (py !== null) this.yaw = wrap(this.yaw + clamp(wrap(py - this.yaw) * (1 - Math.exp(-(w.yaw !== null ? 18 : 9.5) * dt)), -9 * dt, 9 * dt)); this.turn = damp(this.turn, wrap(this.yaw - oy) / Math.max(dt, .004), 9, dt);
-    if (this.grounded && v.y < 0) v.y = -1; v.y -= 9.81 * 1.35 * dt; if (this.player || this.exact) this.controller(dt); else this.cheap(dt); this.cars(dt); if (this.state !== 'foot' && this.state !== 'air') return;
+    if (this.grounded && v.y < 0) v.y = -1; v.y -= 9.81 * 1.35 * dt; if (this.player || this.exact) this.controller(dt); else this.cheap(dt); this.folk(); this.cars(dt); if (this.state !== 'foot' && this.state !== 'air') return;
     // water decides whether legs still help
     const wv = wave(this.pos.x, this.pos.z, this.phys.t, this._w ??= {}), dep = wv.y - this.pos.y; this.sub = clamp(dep / 1.7); if (dep > .15 && this.grounded) { const sl = clamp(1 - dep * .55, .3, 1); v.x *= lerp(1, sl, dt * 6); v.z *= lerp(1, sl, dt * 6); } if (dep > 1.32 && this.pos.y < 1) { this.state = 'swim'; this.surf = 0; this.dive = 0; this.g.onSplash?.(this.pos, Math.abs(this.fallV) * .5 + 1, this); this.anim.play('swim', { fade: .35, loop: true, key: 'swim' }); this.solid(false); return; }
     // posture
@@ -69,6 +70,17 @@ export class Person {
     this.grounded = g;
   }
   land(sp) { this.anim.stop('jump', .12); this.anim.stop('jump_up', .18); if (sp < 2) return; this.landK = clamp(sp / 12, .1, .95); this.g.onLand?.(this, sp); if (sp > 9.5) { this.hurt((sp - 9) * 9, { kind: 'fall' }); if (!this.dead) this.ragdoll({ tone: 1 }); } else if (sp > 6.2 && Math.hypot(this.vel.x, this.vel.z) > 2.5) this.act('roll', { from: .15, to: 1.25, rate: 1.25, move: 4.2 }); }
+  /** bodies have shoulders: people push each other, stumble, and shove what lies on the floor */
+  folk() {
+    if (this.lod > 2) return; const p = this.pos, v = this.vel; for (const o of this.g.people || []) {
+      if (o === this || o.inCar || o.gone || o.state === 'act' || o.ghost || this.ghost) continue; const dx = p.x - o.pos.x, dz = p.z - o.pos.z, d2 = dx * dx + dz * dz; if (d2 > 4 || Math.abs(p.y - o.pos.y) > 1.5) continue;
+      if (o.state === 'rag') { if (!o.rag) continue; for (const n of LIE) { o.bone(n, c); const x = p.x - c.x, z = p.z - c.z, d = Math.hypot(x, z) || .01; if (d > .34 || c.y - p.y > .75 || c.y < p.y - .3) continue; const s = .34 - d; p.x += x / d * s * .6; p.z += z / d * s * .6; const k = 14 + Math.hypot(v.x, v.z) * 9; o.rag.push(n, { x: -x / d * k * s * 3, y: 1.5, z: -z / d * k * s * 3 }, c); } continue; }
+      if (d2 > .3136) continue; const d = Math.sqrt(d2) || .01, nx = dx / d, nz = dz / d, pen = .56 - d, mine = this.player ? .12 : o.player ? .88 : .5; p.x += nx * pen * mine; p.z += nz * pen * mine; if (o.state === 'foot') { o.pos.x -= nx * pen * (1 - mine); o.pos.z -= nz * pen * (1 - mine); }
+      const into = (o.vel.x - v.x) * nx + (o.vel.z - v.z) * nz; if (into > .7 && this.g.t - (this.bumpT || -1) > .5) { this.bumpT = o.bumpT = this.g.t; const f = { x: nx, y: 0, z: nz }, dep = clamp(.008 + into * .006, 0, .035); this.poke({ x: p.x - nx * .2, y: p.y + 1.28, z: p.z - nz * .2 }, f, dep, .08); o.poke({ x: o.pos.x + nx * .2, y: p.y + 1.28, z: o.pos.z + nz * .2 }, { x: -nx, y: 0, z: -nz }, dep, .08); o.shove(-nx, -nz, into, this); v.x *= .72; v.z *= .72; }
+    }
+  }
+  /** pushed by a shoulder: from a twitch to a fall */
+  shove(x, z, into, by) { if (this.dead || this.state !== 'foot') return; const f = Math.sin(this.yaw), h = Math.cos(this.yaw); this.flinch.v[0] -= (x * f + z * h) * into * 1.1; this.flinch.v[1] += (x * h - z * f) * into * 1.1; this.g.sfx?.('cloth', this.pos, .5); if (into > 4.6 && !this.player && !this.firm) { this.ragdoll({ tone: .9, impulse: { bone: 'chest', v: { x: x * into * 16, y: 8, z: z * into * 16 }, p: this.bone('chest') } }); this.g.sfx?.('fall', this.pos, .5); } else if (into > 1.4 && !this.player) this.lunge = { x: x * into * .55, z: z * into * .55, t: .22 }; if (by?.player) { if (this.cool <= 0) { this.cool = 3; this.g.bark?.(this, 'pushed'); } for (const s of this.g.systems || []) s.onShove?.(by, this, into); } }
   /** cars are heavy; feet are not */
   cars(dt) {
     for (const k of this.g.cars || []) {

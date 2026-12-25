@@ -96,7 +96,7 @@ export class Animator {
     const m = this.map; for (let i = 0; i < NB; i++) { const o = m[i] * 4, s = i * 4; lq[o] = B.q[s]; lq[o + 1] = B.q[s + 1]; lq[o + 2] = B.q[s + 2]; lq[o + 3] = B.q[s + 3]; }
     const sn = this.snap; let sk = 0; if (sn) { sn.t += dt / sn.d; if (sn.t >= 1) this.snap = null; else { sk = 1 - ease(sn.t); qBlend(lq, sn.q, sk, def.n); } }
     rig.root[0] = B.r[0] * this.k; rig.root[1] = B.r[1] * this.k; rig.root[2] = B.r[2] * this.k; if (sk) for (let i = 0; i < 3; i++) rig.root[i] += (sn.r[i] - rig.root[i]) * sk;
-    this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.doLook(dt); this.post?.(dt); this.doHands(dt); rig.twist(); rig.write();
+    this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.doLook(dt); this.post?.(dt); this.doHands(dt); this.guard?.(dt); rig.twist(); rig.write();
   }
   /** freeze the current pose and blend out of it over d seconds */
   freeze(d = .35) { this.snap = { q: this.rig.lq.slice(), r: this.rig.root.slice(), t: 0, d }; return this.snap; }
@@ -174,8 +174,8 @@ export class Animator {
         if (g.w < .6) { px = undefined; } Q.set(rig.wq.subarray(h * 4, h * 4 + 4), 20); rig.ik(a, f, h, x, y, z, g.w, px, py, pz); qNlerp(Q, 24, Q, 20, Q, 8, g.w); rig.setWorld(h, Q, 24);
       }
       // fingers glide between poses; idle hands never freeze
-      const n = this.time, tp = g.pose, k = 1 - Math.exp(-18 * dt); for (const F in g.cur) for (let j = 0; j < 4; j++) g.cur[F][j] += (tp[F][j] - g.cur[F][j]) * k;
-      if (g.poseW < 1 && g.pose === HANDS.relaxed) { const b = tmpHand; let i = 0; for (const F in b) { const a = noise1(n * .35 + i * 7.3, this.seed + (s === 'L' ? 3 : 9)) * .09 + this.speed * .05; b[F][0] = g.cur[F][0]; for (let j = 1; j < 4; j++) b[F][j] = g.cur[F][j] + a * (j === 1 ? .7 : 1); i++; } rig.fingers(s, b); } else rig.fingers(s, g.cur);
+      const n = this.time, hp = g.tw > 0 ? null : this.handPose?.[s], tp = hp || g.pose, k = 1 - Math.exp(-18 * dt); for (const F in g.cur) for (let j = 0; j < 4; j++) g.cur[F][j] += (tp[F][j] - g.cur[F][j]) * k;
+      if (!hp && g.poseW < 1 && g.pose === HANDS.relaxed) { const b = tmpHand; let i = 0; for (const F in b) { const a = noise1(n * .35 + i * 7.3, this.seed + (s === 'L' ? 3 : 9)) * .09 + this.speed * .05; b[F][0] = g.cur[F][0]; for (let j = 1; j < 4; j++) b[F][j] = g.cur[F][j] + a * (j === 1 ? .7 : 1); i++; } rig.fingers(s, b); } else rig.fingers(s, g.cur);
       rig.fkFrom(this.i('hand' + s));
     }
   }

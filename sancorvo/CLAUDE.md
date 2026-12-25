@@ -1,0 +1,9 @@
+# San Corvo
+
+Regel vom Besitzer, gilt immer und überall (Spiel, Cutscenes, Effekte):
+
+**Dinge gehen nie durch andere Dinge.** Bei jedem Kontakt reagiert die Haut (Delle, Wackeln, Ausweichen) oder das Auto (Beule, Scherben), oder das Ding wird weggeschoben. Besonders auf Hände und Finger achten.
+
+- `node tools/dev/t_pen.mjs` misst Durchdringungen im laufenden Spiel (Hände, Füße, Waffen, Körper, Autos, Kamera). Nach Änderungen an Figuren, Autos, Waffen oder Szenen laufen lassen; Grenze sind 2 cm.
+- Körperoberflächen kommen aus `src/char/flesh.js` (aus dem Mesh gemessen), nicht aus geschätzten Abständen.
+- Keine Markennamen, die Stadt heißt San Corvo. Alles muss auf einem iPhone 16 flüssig laufen.

@@ -1,0 +1,30 @@
+// Nothing passes through anything: after the pose is made, hands, elbows, knees and shoes are pushed out of walls, cars, other people and the own body.
+import * as THREE from '../../vendor/three.js';
+import { Person } from './person.js';
+import { fleshOf } from './flesh.js';
+import { G, mask, ALL } from '../phys/phys.js';
+import { clamp } from '../core/m.js';
+const v = () => new THREE.Vector3(), a = v(), b = v(), c = v(), q = new THREE.Quaternion(), WALL = mask(ALL, G.WORLD | G.PROP | G.VEH), OWN = /^(arm|fore|hand|calf|foot|neck)/, OWNH = /^(arm|fore|hand|calf|foot|neck|chest|spine2)/, O = { x: 0, y: 0, z: 0, d: 0, P: null }, T = new Float32Array(4), P = Person.prototype;
+export const near = (me, r = 1.45) => { const L = me._near ??= []; L.length = 0; const p = me.pos; for (const o of me.g.people || []) if (o !== me && !o.gone && !o.inCar && !o.ghost && Math.abs(o.pos.x - p.x) < r && Math.abs(o.pos.z - p.z) < r && Math.abs(o.pos.y - p.y) < 2) L.push(o); return L; };
+/** depth of a world point in another person; out = world normal */
+export function inside(o, x, y, z, out, skip = null) { const g = o.human.group; q.copy(g.quaternion).invert(); a.set(x, y, z).sub(g.position).applyQuaternion(q); const d = fleshOf(o.human.model).depth(o.human.rig, a.x, a.y, a.z, skip, O); if (out && d > -9) out.set(O.x, O.y, O.z).applyQuaternion(g.quaternion); return d; }
+P.limbs = function () {
+  const st = this.state; if (st === 'seat' || st === 'rag' || st === 'swim' || this.lod > 1 && !this.star || this.noGuard) return; const rig = this.human.rig, def = this.human.model.def, W = rig.wp, Q = rig.wq, F = fleshOf(this.human.model), Gr = this.human.group, ph = this.phys, L = near(this), gp = Gr.position, gq = Gr.quaternion, an = this.anim, p = this.pos; const iq = this._iq ??= new THREE.Quaternion(); iq.copy(gq).invert();
+  const wall = ph.near(p.x, p.y + 1.25, p.z, WALL, null, this.col), solid = wall && (wall.inside || wall.d < 1.05); const M = this._pt ??= Array.from({ length: 5 }, v), push = this._ps ??= v(), one = this._p1 ??= v(), n = this._n ??= v();
+  // how far a model-space point (radius r) must move to be free; own = skip pattern for the own body or null
+  const need = (m, r, own, from) => {
+    one.set(0, 0, 0); if (own) { const d = F.depth(rig, m.x, m.y, m.z, own, O) + r; if (d > 0 && d < .3) one.addScaledVector(b.set(O.x, O.y, O.z), d); } if (!L.length && !(from && solid)) return one; const w = c.copy(m).applyQuaternion(gq).add(gp); for (const o of L) { const d = inside(o, w.x, w.y, w.z, n) + r; if (d > 0 && d < .4) one.addScaledVector(n.applyQuaternion(iq), d); }
+    if (from && solid) { b.copy(from).applyQuaternion(gq).add(gp); let dx = w.x - b.x, dy = w.y - b.y, dz = w.z - b.z; const l = Math.hypot(dx, dy, dz) || 1; const h = ph.ray(b.x, b.y, b.z, dx / l, dy / l, dz / l, l + r + .05, WALL, null, this.col); if (h && Math.abs(h.ny) < .8) { const d = (h.x - w.x) * h.nx + (h.y - w.y) * h.ny + (h.z - w.z) * h.nz + r; if (d > 0) one.addScaledVector(b.set(h.nx, h.ny, h.nz).applyQuaternion(iq), d); } } return one;
+  };
+  const tail = (i, o) => { a.set(def.tail[i * 3] - def.bind[i * 3], def.tail[i * 3 + 1] - def.bind[i * 3 + 1], def.tail[i * 3 + 2] - def.bind[i * 3 + 2]).applyQuaternion(q.set(Q[i * 4], Q[i * 4 + 1], Q[i * 4 + 2], Q[i * 4 + 3])); return o.set(W[i * 3] + a.x, W[i * 3 + 1] + a.y, W[i * 3 + 2] + a.z); }, at = (i, o) => o.fromArray(W, i * 3);
+  // the trunk first: head and chest lean away from what they meet
+  if (solid || L.length) for (let it = 0; it < 2; it++) { push.set(0, 0, 0); const hd = at(rig.i('head'), M[0]), ch = at(rig.i('chest'), M[1]); hd.y += .07; ch.y -= .04; for (const [m, r] of [[hd, .135], [ch, .16], [at(rig.i('armL'), M[2]), .085], [at(rig.i('armR'), M[3]), .085]]) { M[4].set(0, m.y, 0); const d = need(m, r, null, M[4]); d.y = 0; if (d.lengthSq() > push.lengthSq()) push.copy(d); } if (push.lengthSq() < 4e-6) break; push.clampLength(0, .4); rig.root[0] += push.x; rig.root[2] += push.z; for (let i = 0; i < def.n; i++) { W[i * 3] += push.x; W[i * 3 + 2] += push.z; } }
+  this.touch = 0; for (const s of 'LR') {
+    if (an.hands[s].w > .5 && !an.hands[s].soft) continue; const A = rig.i('arm' + s), E = rig.i('fore' + s), H = rig.i('hand' + s), K = rig.i('mi1' + s), tp = rig.i('mi3' + s), th = rig.i('th3' + s), sh = at(A, M[4]), fist = an.hands[s].soft;
+    for (let it = 0; it < 3; it++) { push.set(0, 0, 0); let l = 1e-7; for (const [m, r] of [[at(H, M[0]), .03], [at(K, M[1]), fist ? .003 : .022], [tail(tp, M[2]), fist ? 0 : .012], [tail(th, M[3]), fist ? 0 : .012]]) { const d = need(m, r, OWN, sh); if (d.lengthSq() > l) { l = d.lengthSq(); push.copy(d); } } if (l < 4e-6) break; push.clampLength(0, .35); T.set(Q.subarray(H * 4, H * 4 + 4)); const e = at(E, M[3]), pe = need(e, .045, OWNH, sh); rig.ik(A, E, H, W[H * 3] + push.x, W[H * 3 + 1] + push.y, W[H * 3 + 2] + push.z, 1, e.x + push.x * .3 + pe.x * 3, e.y + push.y * .3 + pe.y * 3, e.z + push.z * .3 + pe.z * 3); rig.setWorld(H, T); this.touch = Math.max(this.touch, Math.sqrt(l)); }
+    const e = at(E, M[3]), pe = need(e, .045, OWNH, sh); if (pe.lengthSq() > 1e-5) { T.set(Q.subarray(H * 4, H * 4 + 4)); rig.ik(A, E, H, W[H * 3], W[H * 3 + 1], W[H * 3 + 2], 1, e.x + pe.x * 4, e.y + pe.y * 4, e.z + pe.z * 4); rig.setWorld(H, T); }
+  }
+  if (st === 'act') return; const hip = M[4]; for (const s of 'LR') {
+    const A = rig.i('thigh' + s), K = rig.i('calf' + s), H = rig.i('foot' + s), to = rig.i('toe' + s); for (let it = 0; it < 2; it++) { push.set(0, 0, 0); let l = 1e-7; for (const [m, r] of [[tail(to, M[0]), .025], [at(H, M[1]), .05], [at(K, M[2]), .06]]) { hip.set(0, Math.max(m.y + .02, .12), 0); m.y = Math.max(m.y, .10); const d = need(m, r, null, hip); d.y = 0; if (m === M[2]) d.multiplyScalar(1.4); if (d.lengthSq() > l) { l = d.lengthSq(); push.copy(d); } } if (l < 4e-6) break; push.clampLength(0, .4); T.set(Q.subarray(H * 4, H * 4 + 4)); const k = at(K, M[2]); rig.ik(A, K, H, W[H * 3] + push.x, W[H * 3 + 1], W[H * 3 + 2] + push.z, 1, k.x + push.x * .5, k.y, k.z + push.z * .5 + .05); rig.setWorld(H, T); }
+  }
+};
