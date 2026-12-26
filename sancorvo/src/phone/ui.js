@@ -1,0 +1,63 @@
+// What is on the glass of the telephone. One finger, arrow keys or a gamepad can use every page of it.
+import { icon } from '../ui/icons.js';
+import { unwarp } from '../world/layout.js';
+import { FACES } from './faces.js';
+import { BOOK } from './calls.js';
+import { CHATS } from './chats.js';
+import { places } from './taxi.js';
+import { rnd } from '../core/m.js';
+const two = n => String(n).padStart(2, '0'), $ = n => '$' + Math.round(n).toLocaleString('de-DE'), DAY = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'], esc = s => s.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;');
+const APPS = [['cam', 'Kamera', 'shot'], ['photos', 'Fotos', 'film'], ['book', 'Telefon', 'call'], ['chats', 'Nachrichten', 'msg'], ['map', 'Karte', 'map'], ['light', 'Licht', 'torch']];
+export class Screen {
+  constructor(ph, app) {
+    this.ph = ph; this.g = ph.g; this.app = app; this.at = 'home'; this.stack = []; const el = this.el = document.createElement('div'); el.id = 'tel'; el.innerHTML = `<div class="sc"><header><b></b><span>Möwe ${icon('bars')}${icon('batt')}</span></header><main></main><button class="hb" data-t="home" aria-label="Startbildschirm, Handy weglegen"><i></i></button></div>`; app.append(el); this.sc = el.firstChild; this.main = el.querySelector('main'); this.clk = el.querySelector('header b');
+    el.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) this.act(b); }); let y0 = null; el.addEventListener('pointerdown', e => { y0 = e.target.closest('.sl') ? null : e.clientY; }); el.addEventListener('pointerup', e => { if (y0 !== null && e.clientY - y0 > 70 && !this.app.rot) this.ph.close(); y0 = null; }); for (const n of ['pointerdown', 'mousedown']) el.addEventListener(n, () => this.g.audio?.unlock());
+  }
+  get S() { return this.g.stats; }
+  // ---------------------------------------------------------------- pages
+  show(p) { this.stack = p === 'home' || p === 'call' || p === 'cab' ? [] : ['home']; this.app.classList.add('tel'); this.el.classList.add('on'); this.draw(p); }
+  hide() { this.app.classList.remove('tel', 'shoot'); this.el.classList.remove('on'); this.stack.length = 0; }
+  go(p) { if (p === 'home') this.stack.length = 0; else if (this.at !== p) this.stack.push(this.at); this.draw(p); }
+  back() { const p = this.stack.pop(); if (!p) return false; this.draw(p); return true; }
+  draw(p) {
+    this.at = p; this.app.classList.toggle('shoot', p === 'cam'); this.sc.className = 'sc ' + p.split(':')[0] + (this.g.night > .5 ? ' dk' : ''); const [n, a] = p.split(':'); this.main.innerHTML = this[n]?.(a) ?? ''; this.sel = null; const keys = this.g.input?.mode !== 'touch'; if (keys) this.mark(this.main.querySelector('[data-first]') || this.main.querySelector('[data-t]')); const s = this.main.querySelector('.sl.end'); if (s) s.scrollTop = 1e6; this.tick(true); this.dirty = true;
+  }
+  home() { const d = this.day(); return `<p class="big">${this.time()}</p><p class="dt">${d}</p><nav>${APPS.map(([k, n, i]) => `<button data-t="${k}" class="a-${k}${k === 'light' && this.ph.light ? ' lit' : ''}" ${k === 'cam' ? 'data-first' : ''}><u>${icon(i)}${k === 'chats' && this.news ? `<em>${this.news}</em>` : ''}</u>${n}</button>`).join('')}</nav>`; }
+  book() { return `<h3>Kontakte</h3><div class="sl">${BOOK.map(b => `<button data-t="dial" data-k="${b.id}"><img src="${FACES[b.f]}" alt=""><span><b>${b.n}</b><small>${b.id === 'taxi' && this.ph.calls.cab.busy ? 'Ist schon unterwegs' : b.s}</small></span>${icon('call')}</button>`).join('')}</div>`; }
+  chats() { return `<h3>Nachrichten</h3><div class="sl">${this.threads().map(c => { const l = c.L[c.L.length - 1]; return `<button data-t="chat" data-k="${c.id}" class="${c.fresh ? 'new' : ''}">${c.f ? `<img src="${FACES[c.f]}" alt="">` : `<i class="av" style="--c:${c.c}">${c.n[0]}</i>`}<span><b>${c.n}</b><small>${l[0] ? 'Du: ' : ''}${esc(l[1])}</small></span></button>`; }).join('') || '<p>Noch keine Nachrichten.</p>'}</div>`; }
+  chat(id) { const c = this.threads().find(c => c.id === id); if (!c) return ''; (this.S.read ??= {})[id] = c.L.length; this.count(); return `<h3><button data-t="back" aria-label="Zurück">${icon('left')}</button>${c.n}</h3><div class="sl end tx">${c.L.map(([me, t]) => `<p class="${me ? 'me' : ''}">${esc(t)}</p>`).join('')}</div>`; }
+  photos() { const L = this.g.dash.clips.list; return `<h3>Fotos</h3>${L.length ? `<div class="sl gr">${L.slice(0, 24).map(c => `<button data-t="clip" data-k="${c.id}" aria-label="Öffnen">${c.thumb ? `<img src="${c.thumb}" alt="">` : ''}${c.kind === 'photo' ? '' : `<em>${Math.floor(c.dur / 60)}:${two(Math.floor(c.dur % 60))}</em>`}</button>`).join('')}</div><button class="wd" data-t="all">Alle Aufnahmen</button>` : '<p class="em">Noch keine Bilder. Mach doch eins.</p><button class="wd" data-t="cam">Kamera öffnen</button>'}`; }
+  call() { const c = this.ph.calls, L = c.live || c.ring, b = BOOK.find(b => b.id === L?.id); if (!b) return ''; return `<div class="cl"><img src="${FACES[b.f]}" alt=""><h3>${b.n}</h3><p class="st" role="status">${c.state()}</p><div>${c.ring ? `<button data-t="hang" class="no" aria-label="Ablehnen">${icon('call')}</button><button data-t="take" class="yes" data-first aria-label="Annehmen">${icon('call')}</button>` : `<button data-t="hang" class="no" aria-label="Auflegen">${icon('call')}</button>`}</div></div>`; }
+  cab() { const T = this.ph.calls.cab; if (T.to) return `<h3>Möwe Taxi</h3><div class="trip"><p><small>Ziel</small>${T.to.n}</p><p class="km"><small>Noch</small><b>${T.left()}</b></p><p><small>Preis</small>${$(T.price)}</p><button class="wd" data-t="skip" data-first>Direkt ankommen</button><button class="wd b" data-t="stop">Hier halten</button></div>`; return `<h3>Wohin?</h3><div class="sl">${places(this.g).map((p, i) => `<button data-t="ride" data-k="${i}" ${T.cost(p) > this.S.cash ? 'disabled' : ''}><i class="pin" style="--c:${p.c || 'var(--amber)'}"></i><span><b>${p.n}</b><small>${T.far(p)}</small></span><em>${$(T.cost(p))}</em></button>`).join('')}</div>`; }
+  // ---------------------------------------------------------------- hands on it
+  act(b) {
+    const ph = this.ph, t = b.dataset.t, k = b.dataset.k, C = ph.calls; if (b.disabled) return; ph.click(); if (t === 'home') { if (this.at === 'home' || ph.car && !C.live) ph.close(); else if (C.live || C.ring) C.hang(); else this.go('home'); return; }
+    if (t === 'cam') { const e = ph.cam.open(); if (e) this.g.hud?.tip(e, 3); else this.go('cam'); } else if (t === 'map') { ph.g.app.pause('map'); } else if (t === 'light') { if (ph.car) return this.g.hud?.tip('Im Auto hast du Scheinwerfer.', 2.5); ph.light = !ph.light; b.classList.toggle('lit', ph.light); this.dirty = true; } else if (t === 'dial') C.dial(k); else if (t === 'hang') C.hang(); else if (t === 'take') C.take(); else if (t === 'chat') this.go('chat:' + k); else if (t === 'back') ph.back(); else if (t === 'clip') this.g.app.film(k); else if (t === 'all') this.g.app.pause('clips'); else if (t === 'ride') C.cab.ride(places(this.g)[+k]); else if (t === 'skip') C.cab.skip(); else if (t === 'stop') C.cab.halt(); else this.go(t);
+  }
+  mark(b) { this.sel?.classList.remove('sel'); this.sel = b; if (b) { b.classList.add('sel'); b.scrollIntoView?.({ block: 'nearest' }); } }
+  ok() { if (this.sel?.isConnected) this.act(this.sel); else this.mark(this.main.querySelector('[data-t]')); }
+  /** to the nearest button that way */
+  move(d) {
+    const L = [...this.main.querySelectorAll('[data-t]:not([disabled])')]; if (!L.length) return; if (!this.sel?.isConnected) return this.mark(L[0]); const r = this.sel.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; let best = null, bs = 1e9; for (const b of L) { if (b === this.sel) continue; const q = b.getBoundingClientRect(), dx = q.x + q.width / 2 - x, dy = q.y + q.height / 2 - y, f = d === 'up' ? -dy : d === 'down' ? dy : d === 'left' ? -dx : dx, s = Math.abs(d === 'up' || d === 'down' ? dx : dy); if (f < 6) continue; const w = f + s * 2.4; if (w < bs) { bs = w; best = b; } }
+    if (!best && d === 'left') { this.ph.back(); return; } if (best) { this.mark(best); this.ph.tone(1300, .02, .045, 'triangle'); this.ph.cell?.tap(); }
+  }
+  // ---------------------------------------------------------------- messages: what has arrived so far
+  threads() { const S = this.S, R = S.read || {}, o = []; for (const c of CHATS) { const L = c.L.filter(l => (l[2] ?? c.m ?? 1) <= (S.m || 0) && (!l[3] || S[l[3]])); if (L.length) o.push({ ...c, L, fresh: L.length > (R[c.id] || 0) }); } return o.sort((a, b) => b.fresh - a.fresh); }
+  count() { const n = this.threads().filter(c => c.fresh).length; if (n !== this.news) { this.news = n; this.app.classList.toggle('news', n > 0); } return n; }
+  /** something new since the last look: buzz once */
+  post() { const g = this.g, S = this.S; if (!g.playing || g.cine?.on || g.control?.lock || g.missions?.cur || this.ph.cam.on || this.ph.calls.live) return; const n = this.threads().reduce((n, c) => n + c.L.length, 0); this.count(); if (S.told === undefined || n < S.told) { S.told = n; if (!this.news) return; } else if (n === S.told) return; S.told = n; const c = this.threads().find(c => c.fresh); if (!c) return; this.ph.buzz(); g.hud?.tip(`Nachricht von ${c.n}. {phone} Handy`, 6); if (this.at === 'home' && this.ph.on) this.draw('home'); }
+  // ---------------------------------------------------------------- clock and the picture in his hand
+  time() { const h = this.g.hour, m = Math.floor(h * 60) % 1440; return `${two(Math.floor(m / 60))}:${two(m % 60)}`; }
+  day() { const d = new Date(); return `${DAY[d.getDay()]}, ${d.getDate()}.${d.getMonth() + 1}.${(this.g.rain || 0) > .25 ? ' · Regen' : ''}`; }
+  tick(force) { const t = this.time(); if (t === this.lt && !force) return; this.lt = t; this.clk.textContent = t; const b = this.main.querySelector('.big'); if (b) b.textContent = t; this.dirty = true; }
+  update(dt) {
+    if ((this.pt = (this.pt ?? 6) - dt) < 0) { this.pt = 2.5; this.post(); } if (!this.ph.on) return; this.tick(); if (this.at === 'call') { const s = this.main.querySelector('.st'), t = this.ph.calls.state(); if (s && s.textContent !== t) { s.textContent = t; this.dirty = true; } } if (this.at === 'cab' && (this.kt = (this.kt ?? 0) - dt) < 0) { this.kt = .4; const b = this.main.querySelector('.km b'); if (b) b.textContent = this.ph.calls.cab.left(); } if (this.dirty && this.ph.cell) { this.dirty = false; this.paint(); }
+  }
+  /** the title flight makes the wallpaper: his own town at sunset */
+  after() { const g = this.g; if (this.wall || !g.dr || g.playing || (this.wt = (this.wt || 0) + 1) < 40) return; const cv = g.canvas, c = document.createElement('canvas'); c.width = 264; c.height = 540; const h = cv.height, w = h * 264 / 540; try { c.getContext('2d').drawImage(cv, Math.max(0, (cv.width - w) * .62), 0, Math.min(w, cv.width), h, 0, 0, 264, 540); this.wall = c; this.sc.style.setProperty('--wall', `url(${c.toDataURL('image/jpeg', .8)})`); } catch { this.wall = 1; } }
+  paint() {
+    const P = this.ph.cell?.pic; if (!P) return; const c = P.cv.getContext('2d'), W = P.cv.width, H = P.cv.height, n = this.at.split(':')[0]; c.fillStyle = '#0d1420'; c.fillRect(0, 0, W, H); if ((n === 'home' || n === 'call') && this.wall?.width) { c.drawImage(this.wall, 0, 0, W, H); c.fillStyle = 'rgba(8,12,20,.25)'; c.fillRect(0, 0, W, H); } c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (n === 'home') { c.font = "700 34px 'Barlow Condensed',sans-serif"; c.fillText(this.time(), W / 2, 52); const K = ['#22303f', '#e0a43a', '#3fae5a', '#3b8ee0', '#eee6d4', '#d9583b']; K.forEach((k, i) => { c.fillStyle = k; c.beginPath(); c.roundRect?.(12 + i % 3 * 37, 96 + (i / 3 | 0) * 48, 30, 30, 8); c.fill(); }); } else if (n === 'call') { const L = this.ph.calls.live || this.ph.calls.ring, b = BOOK.find(b => b.id === L?.id), im = b && (this.im ??= {})[b.f]; if (b && !im) { const i = new Image(); i.onload = () => { this.dirty = true; }; i.src = FACES[b.f]; this.im[b.f] = i; } c.save(); c.beginPath(); c.arc(W / 2, 92, 34, 0, 7); c.clip(); if (im?.complete) c.drawImage(im, W / 2 - 34, 58, 68, 68); c.restore(); c.font = "700 19px 'Barlow Condensed',sans-serif"; c.fillText(b?.n || '', W / 2, 146); c.fillStyle = '#ff4a3d'; c.beginPath(); c.arc(W / 2, 214, 18, 0, 7); c.fill(); }
+    else { c.fillStyle = this.g.night > .5 ? '#121a27' : '#f1ebdd'; c.fillRect(0, 16, W, H); c.fillStyle = this.g.night > .5 ? '#3a4658' : '#c9c1b0'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(20, 62 + i * 34, 11, 0, 7); c.fill(); c.fillRect(38, 54 + i * 34, 74 - i * 7 % 20, 6); c.fillRect(38, 65 + i * 34, 52, 4); } } P.t.needsUpdate = true;
+  }
+}

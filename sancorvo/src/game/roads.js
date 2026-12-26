@@ -26,9 +26,10 @@ export function nearest(x, z, yaw) {
 }
 /** a path that keeps growing at its head: lanes joined by smooth turns, with stop lines on it */
 export class Path {
-  constructor(e, lane, s = 0) { this.p = []; this.stops = []; this.len = 0; this.e = e; this.lane = lane; this.turns = []; this.addLane(e, lane, s, this.pickNext(e, lane)); }
+  /** plan: the streets to take, one after the other; without one it wanders for ever */
+  constructor(e, lane, s = 0, plan = null) { this.plan = plan && [...plan]; this.p = []; this.stops = []; this.len = 0; this.e = e; this.lane = lane; this.turns = []; this.addLane(e, lane, s, this.pickNext(e, lane)); }
   push(u, v) { const [x, z] = warp(u, v), n = this.p.length; if (n) { const q = this.p[n - 1], d = Math.hypot(x - q.x, z - q.z); if (d < .05) return; this.len += d; } this.p.push({ x, z, s: this.len }); }
-  pickNext(e, lane) { const [i, j] = e.to, L = []; for (const [t, w] of [[0, 5], [3, lane === 0 && e.wide ? .4 : 3], [1, lane === 1 ? .15 : 2.2]]) { const d = (e.d + t) % 4, n = edge(i, j, d); if (n) L.push([n, w]); } if (!L.length) { return edge(i, j, (e.d + 2) % 4); } let r = rnd() * L.reduce((a, b) => a + b[1], 0); for (const [n, w] of L) if ((r -= w) <= 0) return n; return L[0][0]; }
+  pickNext(e, lane) { if (this.plan) return this.plan.shift() || null; const [i, j] = e.to, L = []; for (const [t, w] of [[0, 5], [3, lane === 0 && e.wide ? .4 : 3], [1, lane === 1 ? .15 : 2.2]]) { const d = (e.d + t) % 4, n = edge(i, j, d); if (n) L.push([n, w]); } if (!L.length) { return edge(i, j, (e.d + 2) % 4); } let r = rnd() * L.reduce((a, b) => a + b[1], 0); for (const [n, w] of L) if ((r -= w) <= 0) return n; return L[0][0]; }
   addLane(e, lane, s0, next) {
     const off = e.lanes[Math.min(lane, e.lanes.length - 1)], trim = next && next.d !== e.d ? 3 : 0, end = e.L - trim, q = [0, 0], n = Math.max(1, Math.ceil((end - s0) / 5)); for (let i = 0; i <= n; i++) { lanePt(e, off, lerp(s0, end, i / n), q); this.push(q[0], q[1]); if (s0 < e.L - 6 && i === n) this.stops.push({ s: this.len - (e.L - trim - (e.L - 5.6)) , ph: e.ph, e }); }
     const st = this.stops[this.stops.length - 1]; if (st && st.e === e) { st.s = this.len - Math.max(0, 5.6 - trim); } this.last = { e, lane, next };

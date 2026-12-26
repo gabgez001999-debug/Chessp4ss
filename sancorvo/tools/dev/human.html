@@ -9,10 +9,10 @@ const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true
 r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = +(q.get('exp') || .95);
 const s = new THREE.Scene(); s.fog = new THREE.Fog(0, 1, 2); U.uFogDen.value = 0;
 const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){vec3 d=normalize(p);float t=d.y;vec3 c=mix(vec3(.9,.72,.55),vec3(.28,.45,.85),smoothstep(0.,.6,t));c=mix(c,vec3(.25,.2,.16),smoothstep(0.,-.12,t));c+=vec3(9.,7.,5.)*smoothstep(.93,.99,dot(d,normalize(vec3(.6,.5,.6))));gl_FragColor=vec4(c,1.);}' })));
-const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(es, 0, .1, 100).texture; s.environmentIntensity = .75; s.background = new THREE.Color(.22, .26, .3);
+const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromScene(es, 0, .1, 100).texture; s.environmentIntensity = .75; s.background = new THREE.Color(q.get('bg') ? '#' + q.get('bg') : new THREE.Color(.22, .26, .3));
 const sun = new THREE.DirectionalLight(0xffe2c0, 3.4); sun.position.set(2.2, 3.2, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2, near: .1, far: 12 }); sun.target.position.set(0, 1, 0); sun.shadow.bias = -.0004; sun.shadow.normalBias = .006; s.add(sun, sun.target);
 const rim = new THREE.DirectionalLight(0x86b4ff, 1.6); rim.position.set(-3, 2.5, -3); s.add(rim);
-const fl = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), patch(new THREE.MeshStandardMaterial({ color: 0x666a70 }), { key: 'fl' })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), patch(new THREE.MeshStandardMaterial({ color: 0x666a70 }), { key: 'fl' })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; if (!q.get('bg')) s.add(fl);
 const m = await loadModel(q.get('name') || 'milo'), h = new Human(m); s.add(h.group);
 const rig = h.rig; for (const S of 'LR') rig.fingers(S, HANDS[q.get('hand') || 'relaxed']);
 for (const S of 'LR') { }

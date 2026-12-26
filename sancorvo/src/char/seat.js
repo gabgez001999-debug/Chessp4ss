@@ -24,7 +24,7 @@ P.setPost = function () { this.anim.post = dt => this.ent ? this.ent.pose(dt) : 
 // ---- getting in
 /** walk to the door and do the whole thing by hand. The own door first; if that one is blocked, the other one, and slide across */
 P.enter = function (car, s, done) {
-  if (this.state !== 'foot' || car.wrecked) return false; const seat = this.player ? 1 : s ?? car.side(this.pos); let door = Math.sign(seat), lim = car.access(door, this); if (!lim) { lim = !car.seat[-seat] ? car.access(-door, this) : 0; door = -door; } if (!lim) { if (this.player) this.g.hud?.tip?.('Hier ist kein Platz zum Einsteigen.', 2.5); return false; }
+  if (this.state !== 'foot' || car.wrecked) return false; const seat = car.cab ? -1 : this.player ? 1 : s ?? car.side(this.pos); let door = Math.sign(seat), lim = car.access(door, this); if (!lim) { lim = !car.seat[-seat] ? car.access(-door, this) : 0; door = -door; } if (!lim) { if (this.player) this.g.hud?.tip?.('Hier ist kein Platz zum Einsteigen.', 2.5); return false; }
   this.busy = true; this.going = { car, door, lim, s: seat, t: 0, done, ph: 0 }; this.state = 'enter'; return true;
 };
 P.cancelEnter = function () { if (this.state === 'enter' && this.going?.ph === 0) { this.state = 'foot'; this.busy = false; this.going = null; return true; } return false; };

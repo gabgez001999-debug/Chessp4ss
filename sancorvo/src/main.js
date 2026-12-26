@@ -16,6 +16,7 @@ import { ground, warp } from './world/layout.js';
 import { clamp } from './core/m.js';
 import { warm } from './game/warm.js';
 import { DashCam } from './cam/dashcam.js';
+import { Phone } from './phone/phone.js';
 const KEY = 'sancorvo1', app = document.getElementById('app'), cv = document.getElementById('cv'), load = document.getElementById('load');
 /** set by the Windows program: its save file and a key for writing it */
 const PC = window.SC_PC || null, host = m => window.chrome?.webview ? (window.chrome.webview.postMessage(m), true) : false;
@@ -28,11 +29,11 @@ export async function start(hot = {}) {
   const bar = document.getElementById('lb'), txt = document.getElementById('lt'), T = 78; progress.onchange = p => { const k = clamp(p.done / Math.max(T, p.total)); bar.style.transform = `scaleX(${k})`; txt.textContent = Math.round(k * 100) + ' %'; };
   const fit = () => { const W = innerWidth, H = innerHeight, rot = !!set.rot && coarse && W < H; app.rot = rot; app.classList.toggle('rot', rot); const w = rot ? H : W, h = rot ? W : H; app.classList.toggle('tall', h > w * 1.05); if (g.pipe) g.resize(w, h); }; addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 250)); fit();
   try { await g.load(); } catch (e) { console.error(e); txt.textContent = 'Laden fehlgeschlagen. Prüfe die Verbindung und lade die Seite neu.'; load.classList.add('err'); throw e; }
-  const hud = new Hud(g, app); hud.build(); g.input = new Input(cv, g); const dash = new DashCam(g, app), touch = new Touch(g, app), cine = new Cine(g, app), me = await g.person('milo', { hero: true, x: 0, y: 5, z: 80, name: 'Milo' }); me.friend = true; const ctl = new Control(g, me); g.control = ctl; new Traffic(g); new Folk(g); new Police(g); new Pickups(g); g.systems.push(g.traffic, g.folk, g.police, g.pickups); const mis = new Missions(g);
+  const hud = new Hud(g, app); hud.build(); g.input = new Input(cv, g); const dash = new DashCam(g, app), tel = new Phone(g, app), touch = new Touch(g, app), cine = new Cine(g, app), me = await g.person('milo', { hero: true, x: 0, y: 5, z: 80, name: 'Milo' }); me.friend = true; const ctl = new Control(g, me); g.control = ctl; new Traffic(g); new Folk(g); new Police(g); new Pickups(g); g.systems.push(g.traffic, g.folk, g.police, g.pickups); const mis = new Missions(g);
   const S = g.stats = { cash: 0, m: 0, packs: [], radio: 0, ...st.stats }; let started = !!st.stats; g.playing = false;
   const A = {
     set, saved: () => started && (S.m > 0 || S.free), opt(k, v) { set[k] = v; const a = g.audio.vol; if (['all', 'music', 'voice', 'sfx'].includes(k)) a[k] = v; else if (k === 'q') g.preset(v); else if (k === 'sens') g.input.sens = v; else if (k === 'inv') g.input.inv = v; else if (k === 'subs') hud.subs = !!v; else if (k === 'steer') touch.steerBy = v; else if (k === 'dash') dash.auto = v; else if (k === 'rot') { fit(); } save(); },
-    full() { if (PC && host('full')) return; try { document.fullscreenElement ? document.exitFullscreen() : app.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); } catch { } }, exit() { save(); setTimeout(() => { if (!host('quit')) window.close(); }, 200); }, way(p) { ctl.way = p; hud.way(p || mis.goalP, p ? '#d78bff' : undefined); },
+    full() { if (PC && host('full')) return; try { document.fullscreenElement ? document.exitFullscreen() : app.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); } catch { } }, exit() { save(); setTimeout(() => { if (!host('quit')) window.close(); }, 200); }, film(id) { menu.fid = id; this.pause('film'); }, way(p) { ctl.way = p; hud.way(p || mis.goalP, p ? '#d78bff' : undefined); },
     resume() { menu.hide(); g.paused = false; g.audio.pause(false); g.input.flush(); if (g.input.mode === 'keys') g.input.lock(); g.playing = true; }, pause(p = 'pause') { if (!g.playing || g.paused) return; g.paused = true; g.input.unlock(); touch.update(0); menu.show(p); },
     async go(a) {
       if (a === 'redo' || a === 'abort') { this.resume(); mis[a](); return; } if (a === 'quit') { g.paused = false; g.audio.pause(false); menu.hide(); mis.stop(); save(); title(); return; }
@@ -51,7 +52,7 @@ export async function start(hot = {}) {
   let awake = null; setInterval(async () => { if (!awake && g.playing && !g.paused && !document.hidden && navigator.wakeLock) try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { awake = {}; } }, 4000);
   let last = 0; const loop = t => { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; tick(dt); };
   const tick = g.tick = (dt, draw = true) => { menu.pad(); if (g.playing && !g.paused && !menu.open && (g.input.hit.pause || g.input.q.has('pause')) && !cine.on) { g.input.q.delete('pause'); A.pause(); } if (g.playing && !g.paused && g.input.hit.map && !cine.on) A.pause('map'); if (dr) { cine.on = false; } g.dr = dr; g.update(dt); if (dr) { dr.step(dt); g.finishCamera(dt); } touch.update(dt); if (draw && (!g.paused || g.frame % 6 === 0 || draw === 2)) g.render(dt); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (dash.on) coarse ? dash.stop() : dash.film.hold(true); g.audio.pause(true); if (g.playing && !cine.on) A.pause(); } else if (!g.paused || cine.on) g.audio.pause(false); }); addEventListener('pagehide', save); addEventListener('pointerdown', () => { g.audio.unlock(); g.audio.pause(false); }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (dash.on) coarse ? dash.stop() : dash.film.hold(true); if (tel.cam.film) coarse ? tel.cam.cut() : tel.cam.film.hold(true); g.audio.pause(true); if (g.playing && !cine.on) A.pause(); } else if (!g.paused || cine.on) g.audio.pause(false); }); addEventListener('pagehide', save); addEventListener('pointerdown', () => { g.audio.unlock(); g.audio.pause(false); }, true);
   if (!q.has('manual')) requestAnimationFrame(loop); window.READY = 1;
 }
 const H = window.claude?.hot; if (H?.ready) H.ready(start); else start(H?.data ?? {});

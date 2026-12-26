@@ -6,7 +6,8 @@ import { gripQuat } from './anim.js';
 import { fleshOf } from './flesh.js';
 import { HANDS } from './rig.js';
 import { rnd, lerp, smooth } from '../core/m.js';
-const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), T = new Float32Array(4);
+import { G, mask, ALL } from '../phys/phys.js';
+const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), T = new Float32Array(4);
 export class Held {
   constructor(p, side, mesh) { p.held?.drop(); this.p = p; this.s = side; this.m = mesh; mesh.matrixAutoUpdate = false; mesh.castShadow = true; mesh.frustumCulled = false; p.human.group.add(mesh); p.held = this; }
   attach() { const r = this.p.human.rig, i = r.i('hand' + this.s) * 4, j = r.i('mi1' + this.s) * 3, F = this.p.human.model.def.hand[this.s]; q.set(r.wq[i], r.wq[i + 1], r.wq[i + 2], r.wq[i + 3]).multiply(q2.fromArray(F.q)); b.set(0, this.p.anim.hands[this.s].pose?.lift || 0, 0).applyQuaternion(q); this.m.matrix.compose(a.set(r.wp[j], r.wp[j + 1], r.wp[j + 2]).add(b), q, one); this.after?.(q); this.m.matrixWorldNeedsUpdate = true; }
@@ -20,21 +21,71 @@ export function phoneMesh() {
   if (!geo) { const g = new THREE.ExtrudeGeometry(round(.148, .072, .010), { depth: .0066, bevelEnabled: true, bevelThickness: .0012, bevelSize: .0012, bevelOffset: -.0012, bevelSegments: 2, curveSegments: 5 }).translate(0, 0, -.0033).rotateX(-Math.PI / 2), s = new THREE.ShapeGeometry(round(.140, .064, .008), 5).rotateX(-Math.PI / 2).translate(0, .00456, 0); for (const k of [g, s]) k.rotateY(TURN).translate(...PC); geo = [g, s]; mats = [patch(new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: .35, metalness: .5 }), { key: 'gun0' }), patch(new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: .08, metalness: 0, emissive: 0x3a78c8, emissiveIntensity: .8 }), { key: 'gun0' })]; }
   const m = new THREE.Mesh(geo[0], mats[0]), s = new THREE.Mesh(geo[1], mats[1]); s.matrixAutoUpdate = false; m.add(s); m.screen = s; return m;
 }
-const spots = new WeakMap();
-/** where the middle of the phone sits in the head's own frame so that its glass just touches the ear */
-function earSpot(model) {
-  let s = spots.get(model); if (s) return s; const F = fleshOf(model), d = model.def, h = d.p('head'), ax = [.770, -.638], C = [.012, .030]; let out = 0; for (const i of F.by.head.V) { const x = F.p[i * 3] - h.x, y = F.p[i * 3 + 1] - h.y - C[0] - .02, z = F.p[i * 3 + 2] - h.z - C[1]; if (x > 0) continue; const u = y * ax[0] + z * ax[1], v = -y * ax[1] + z * ax[0]; if (Math.abs(u) < .074 && Math.abs(v) < .036 && -x > out) out = -x; } s = new THREE.Vector3(-out - .0062, C[0] + .02, C[1]); spots.set(model, s); return s;
+// How each body holds a telephone to its ear (degrees), found by tools/dev/ear_fit.mjs against the skin itself: shoulder up, shoulder forward, head tilt, nod, turn, phone axis from upright, mouth end off the cheek, elbow outward, elbow up
+const CALL = { cop: [1.4, 8.7, 1.3, -2.8, 10.4, 63.1, 0, 45, -48.6], f1: [14, 8.2, 7.3, -0.6, 8.9, 61.5, 0, 14.8, -30.6], f2: [13.1, 8.9, 4, 1.1, 9.6, 62.9, 0, 55.3, -55.7], f3: [11.6, 14.1, 5.4, -1.5, 6.8, 57.9, 0, 16.8, -36.1], f4: [12.1, 15, 7.6, -2.5, 10.4, 58.4, 0, 31.6, -56], goon: [-0.7, 12.7, -5.9, 0.6, 10.1, 64.8, 3.9, 21.6, -40.7], kane: [2.4, 13.8, -4.5, -0.6, 13.9, 66, 0, 76.9, -53.4], m1: [2, 5.7, -1.7, -0.3, 3.8, 58.8, 0, 4.8, -18.8], m2: [4.4, 6.9, 0.9, -2.4, 4.6, 56.4, 0, 25.3, -45.3], m3: [-2.8, 17.3, -6, 2.4, 14, 63.9, 4.9, 36.3, -51.4], m4: [6.6, 5, 0.8, -0.2, 7.4, 61.6, 0, 9.3, -20.6], milo: [-4, 21.3, -5.1, -4, 14, 66, 0, 37.1, -27], zoe: [13.7, 12.9, 8, -0.3, 9, 58, 0, 52.9, -59.4] }, CALL0 = [2, 15, 0, -2, 10, 62, 0, 40, -38], RAD = Math.PI / 180, ears = new WeakMap();
+/** where the middle of the phone sits in the head's own frame so that its glass just touches the ear, which way the glass and the fingers point, and where the elbow goes */
+function ear(model) {
+  let s = ears.get(model); if (s) return s; const A = (CALL[model.name] || CALL0).map(x => x * RAD), F = fleshOf(model), h = model.def.p('head'), y = Math.cos(A[5]), z = Math.sin(A[5]), L = V().set(0, y, -z), S = V().set(0, z, y), n = V().set(1, 0, 0), C = V().set(0, .034, 0).addScaledVector(L, -.060), R = new THREE.Quaternion().setFromAxisAngle(S, -A[6]), v = V(); L.applyQuaternion(R); n.applyQuaternion(R); let out = 0; for (const i of F.by.head.V) { v.set(F.p[i * 3] - h.x, F.p[i * 3 + 1] - h.y - C.y, F.p[i * 3 + 2] - h.z - C.z); if (v.x < 0 && Math.abs(v.dot(L)) < .074 && Math.abs(v.dot(S)) < .036) out = Math.max(out, -v.dot(n)); }
+  ears.set(model, s = { A, p: C.addScaledVector(n, -out - .0062), n, f: L.clone().multiplyScalar(.5227).add(V().crossVectors(n, L).multiplyScalar(.8525)).normalize(), bend: [Math.sin(A[7]) * Math.cos(A[8]), Math.sin(A[8]), Math.cos(A[7]) * Math.cos(A[8])] }); return s;
 }
+/** hand target at the ear, in model space: a = place, b = palm, c = fingers */
+function atEar(p) { const s = ear(p.human.model), r = p.human.rig, i = r.i('head'), k = i * 4; q.set(r.wq[k], r.wq[k + 1], r.wq[k + 2], r.wq[k + 3]); a.copy(s.p).applyQuaternion(q); a.x += r.wp[i * 3]; a.y += r.wp[i * 3 + 1]; a.z += r.wp[i * 3 + 2]; b.copy(s.n).applyQuaternion(q); c.copy(s.f).applyQuaternion(q); p.anim.call = s.A; return s; }
 /** telephone at the right ear, held there while the head moves */
 export function phoneCall(p) {
-  const h = new Held(p, 'R', phoneMesh()), spot = earSpot(p.human.model), rig = p.human.rig, i = rig.i('head'); h.fn = () => {
-    const k = i * 4; q.set(rig.wq[k], rig.wq[k + 1], rig.wq[k + 2], rig.wq[k + 3]); a.copy(spot).applyQuaternion(q); a.x += rig.wp[i * 3]; a.y += rig.wp[i * 3 + 1]; a.z += rig.wp[i * 3 + 2]; b.set(1, 0, 0).applyQuaternion(q); c.set(0, .942, .335).applyQuaternion(q); const g = p.human.group; a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion);
-    p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7 });
-  }; p.anim.hold = h.fn; return h;
+  const h = new Held(p, 'R', phoneMesh()); h.fn = () => { const s = atEar(p), g = p.human.group; a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion); p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7, bend: s.bend }); }; p.anim.hold = h.fn; return h;
 }
 /** telephone in front of the chest, eyes on it */
 export function phoneLook(p) {
   const h = p.held?.m.screen ? p.held : new Held(p, 'R', phoneMesh()), rig = p.human.rig, i = rig.i('chest'); h.fn = () => { a.set(-.06, rig.wp[i * 3 + 1] - .02, rig.wp[i * 3 + 2] + .33); const g = p.human.group; b.set(.18, .55, -.82).normalize(); c.set(0, 1, 0).addScaledVector(b, -b.y).normalize(); c.multiplyScalar(.5227).add(L0.crossVectors(b, c).multiplyScalar(.8525 / .5227)).normalize(); a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion); p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7 }); (h.eye ??= V()).copy(a); p.anim.look = h.eye; }; p.anim.hold = h.fn; return h;
+}
+
+// ---------------------------------------------------------------- the telephone you play with
+const LOOKW = mask(ALL, G.WORLD | G.PROP | G.VEH | G.CHAR | G.RAG), F1 = -Math.cos(TURN) * .055, F3 = Math.sin(TURN) * .055, u0 = V(), v0 = V(); let pane = null, picM = null;
+/** the picture on the glass, u to the right, v to the top of the phone; one for the only phone that is ever looked at */
+export function cellScreen() {
+  if (!pane) { pane = new THREE.ShapeGeometry(round(.140, .064, .008), 5); const P = pane.attributes.position, T = pane.attributes.uv; for (let i = 0; i < P.count; i++) T.setXY(i, .5 + P.getY(i) / .064, .5 - P.getX(i) / .140); pane.rotateX(-Math.PI / 2).translate(0, .00456, 0).rotateY(TURN).translate(...PC); const cv = document.createElement('canvas'); cv.width = 128; cv.height = 280; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; picM = patch(new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: .08, metalness: 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .85 }), { key: 'tel' }); picM.userData = { cv, t }; }
+  const m = phoneMesh(); m.remove(m.screen); m.screen = new THREE.Mesh(pane, picM); m.screen.matrixAutoUpdate = false; m.screen.frustumCulled = false; m.add(m.screen); return m;
+}
+/** out of the pocket, in front of the chest, up to the eye, at arm's length, to the ear, and back into the pocket.
+    mode: look | cam | self | call | pocket. pitch: where the camera is tilted; wide: held crosswise; sign: what the free hand does in a selfie (1 peace, 2 thumb up, 3 wave) */
+export class Cell extends Held {
+  constructor(p) { super(p, 'R', cellScreen()); this.mode = 'look'; this.age = 0; this.back = 0; this.pitch = 0; this.wide = false; this.sign = 0; this.tapT = 0; this.t = 0; this.room = .4; this.eye = V(); this.lens = V(); this.face = V(); this.half = [.6, .8]; this.m.visible = false; const cv = this.m.screen.material.userData; this.pic = cv; p.anim.hold = this.fn = dt => this.pose(dt); }
+  tap() { this.tapT = .15; }
+  /** what he looks at: the glass, once it is in front of him */
+  get sight() { return this.pm === 'look' && this.mt > .2 ? this.eye : this.pm === 'self' && this.mt > .2 ? this.lens : null; }
+  away() { if (this.mode !== 'pocket') { this.mode = 'pocket'; this.back = 1e-4; this.sign = 0; } }
+  /** free space ahead of the body at height y, for a hand that comes from x */
+  ahead(y, x, L) { const g = this.p.human.group, q0 = g.quaternion; u0.set(x, y, 0).applyQuaternion(q0).add(g.position); v0.set(0, 0, 1).applyQuaternion(q0); let d = L; for (const k of [0, .10, -.10]) { const h = this.p.phys.ray(u0.x + v0.z * k, u0.y, u0.z - v0.x * k, v0.x, 0, v0.z, L, LOOKW, this.p.inCar?.b, this.p.col); if (h) d = Math.min(d, h.t); } return d; }
+  /** how long the arm may get for a selfie, or 0 when there is no room for one */
+  reachSelf() { const p = this.p, def = p.human.model.def, r = p.human.rig, R = (def.len[r.i('armR')] + def.len[r.i('foreR')] + .085) * .95, d = (this.free = this.ahead(p.human.rig.wp[r.i('head') * 3 + 1] + .05, -.12, R + .14)) - .10; return d < .36 ? 0 : Math.min(R, d); }
+  /** both hands are in front of him: he keeps that far away from walls, and steps back if something comes closer */
+  keep(w) { const need = this.back || this.mode === 'pocket' ? 0 : this.mode === 'call' ? .36 : this.mode === 'look' ? .54 : .58, f = this.free ?? 9; if (f > need + .05) return; const y = this.p.yaw, s = Math.sin(y), c = Math.cos(y), to = (w.x * s + w.z * c) * (w.speed > 0 ? 1 : 0); if (to > 0) { w.x -= s * to; w.z -= c * to; if (Math.hypot(w.x, w.z) < .3) w.speed = 0; } if (f < need) { const k = Math.min(1.1, .25 + (need - f) * 6), n = w.speed > 0 ? Math.hypot(w.x, w.z) || 1 : 0; w.x = (n ? w.x / n * w.speed : 0) - s * k; w.z = (n ? w.z / n * w.speed : 0) - c * k; w.speed = Math.hypot(w.x, w.z); w.x /= w.speed; w.z /= w.speed; w.yaw ??= y; } }
+  pose(dt) {
+    const p = this.p, rig = p.human.rig, W = rig.wp, g = p.human.group, hd = rig.i('head') * 3, ch = rig.i('chest') * 3, ey = W[hd + 1] + .08, ez = W[hd + 2] + .09, ex = W[hd]; this.age += dt; this.t += dt; this.tapT -= dt; if (this.back) this.back += dt; const M = this.age < .30 ? 'pocket' : this.mode; this.m.visible = this.age > .24 && !(this.back > .36); let pose = 'phone', finger = null, L = L0, bend = null;
+    if (M === 'pocket') { const F = fleshOf(p.human.model), h = rig.i('hips') * 3, y = W[h + 1] - .10, z = W[h + 2]; let x = -.34; for (; x < -.06; x += .02) { let d = 0; for (const n of ['hips', 'thighR', 'spine1']) for (const k of [0, .06, .12]) d = Math.max(d, F.at(rig, F.by[n], x, y + k, z, null)); if (d > 0) { x -= d; break; } } a.set(x - .034 - .08 * Math.max(0, 1 - this.age / .22), y, z); bend = [.8, -.35, -.45]; b.set(1, 0, 0); finger = c.set(0, -.86, -.50); }
+    else if (M === 'call') { this.free = this.ahead(W[ch + 1] + .02, -.16, .6); bend = atEar(p).bend; finger = c; }
+    else if (M === 'look') { const r = (this.free = this.ahead(W[ch + 1] + .02, -.06, .75)) - .10; this.room += (Math.max(.17, Math.min(.33, r - W[ch + 2])) - this.room) * Math.min(1, dt * 10); a.set(-.06, W[ch + 1] - .02 + (.33 - this.room) * .3, W[ch + 2] + this.room); b.set(.18, .55, -.82).normalize(); L.set(0, 1, 0).addScaledVector(b, -b.y).normalize(); bend = [.28 + (.33 - this.room) * 3.4, -.55, -.12]; if (this.tapT > 0 && grip(p.human.model.def, 'R', 'tap')) pose = 'tap'; }
+    else if (M === 'cam') { const P = Math.max(-1, Math.min(.95, this.pitch)), cp = Math.cos(P), sp = Math.sin(P), r = (this.free = this.ahead(ey - .06, -.02, .75)) - .10; this.room += (Math.max(.17, Math.min(.36, r)) - this.room) * Math.min(1, dt * 10); const R = this.room - .02; a.set(ex - .015, ey - .055 * cp - sp * R, ez - .055 * sp + cp * R - .04); b.set(0, sp, -cp); if (this.wide) L.set(-1, 0, 0); else L.set(0, cp, sp); const f = Math.max(0, P); bend = this.wide ? [.9, -.45, .1] : [.28 + f * .5, -.55, -.12 + f * .4]; }
+    else { const s = rig.i('armR') * 3, R = this.arm = Math.max(.36, Math.min((this.arm ?? .5) + dt * .8, this.reachSelf() || .36)), el = Math.max(-.25, Math.min(1.1, .40 + this.pitch * .8)), h = R * Math.cos(el), dx = .10; a.set(W[s] + dx, W[s + 1] + R * Math.sin(el), W[s + 2] + Math.sqrt(Math.max(.04, h * h - dx * dx))); b.set(ex - a.x, ey - .02 - a.y, ez - a.z).normalize(); if (this.wide) L.set(-1, 0, 0); else L.set(0, 1, 0); L.addScaledVector(b, -L.dot(b)).normalize(); }
+    if (this.pm !== M) { this.po = this.pm; this.pm = M; this.mt = 0; } this.mt += dt; if (this.mt < .38 && M === 'call') { const u = this.mt / .38, w = u * (1 - u); a.z += .5 * w; a.x -= .4 * w; }   // round the chin
+    { const u = M === 'pocket' ? this.back / .34 : (this.age - .30) / .38; if (u > 0 && u < 1) { const w = 4 * u * (1 - u); a.x -= .28 * w; a.z += (M === 'pocket' ? .09 : .04) * w; } }   // past the hip, not through it
+    if (!finger) finger = c.copy(L).multiplyScalar(.5227).add(u0.crossVectors(b, L).multiplyScalar(.8525)).normalize();
+    { const d = this.bd ??= [.28, -.55, -.12], k = 1 - Math.exp(-11 * dt); bend ??= [.28, -.55, -.12]; for (let i = 0; i < 3; i++) d[i] += (bend[i] - d[i]) * k; bend = d; }
+    // away from the ear: it leaves from where the head is now, not from where it was
+    const leave = M !== 'call' && this.po === 'call' && this.mt < .4; if (leave) { const u = smooth(0, .4, this.mt), w = u * (1 - u); u0.copy(a); gripQuat(b, finger, qa); atEar(p); gripQuat(b, c, qb); a.lerp(u0, u); a.z += .45 * w; a.x -= .3 * w; qb.slerp(qa, u); finger = c; }
+    a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); finger.applyQuaternion(g.quaternion); this.eye.copy(a); this.face.copy(b); p.anim.reach('R', a, leave ? q2.copy(g.quaternion).multiply(qb) : gripQuat(b, finger, q2), { off: PC, pose: grip(p.human.model.def, 'R', pose), speed: 15, bend, key: leave ? 'telcall' : 'tel' + M + (this.wide ? 'w' : ''), glide: M === 'pocket' ? .34 : .38, arc: this.po === 'call' ? 0 : M === 'pocket' ? .03 : .06 });
+    // the other hand has something to say to the camera
+    if (M === 'self' && this.sign && this.age > .5 && this.arm > .5) {
+      // placed in the picture: beside the face, between it and the lens
+      const S = this.sign, H = this.half, out = Math.max(0, 1 - (this.left = (this.left || 0) + dt) / .4); b.copy(this.lens).sub(g.position).applyQuaternion(q.copy(g.quaternion).invert()); u0.set(ex, ey - .03, ez - .06).sub(b); const D = u0.length() * .70; u0.normalize(); v0.set(-u0.z, 0, u0.x).normalize(); a.copy(b).addScaledVector(u0, D).addScaledVector(v0, Math.min(.15, H[0] * D * .60)); c.crossVectors(v0, u0); a.addScaledVector(c, -H[1] * D * (S === 2 ? .30 : .34)); a.x += .14 * out; a.z += .12 * out;
+      if (S === 2) { b.copy(v0).negate(); c.copy(u0).negate(); } else { b.sub(a).normalize(); const k = S === 3 ? Math.sin(this.t * 13.5) * .36 : -.16; c.multiplyScalar(Math.cos(k)).addScaledVector(v0, Math.sin(k)); c.addScaledVector(b, -c.dot(b)).normalize(); } a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion);
+      p.anim.reach('L', a, gripQuat(b, c, q2), { off: [0, 0, 0], pose: HANDS[['', 'peace', 'up', 'open'][S]], speed: 9, key: 'sign' + S, glide: .3, arc: .05 });
+    } else if (this.left) { this.left = 0; p.anim.release('L', 6); }
+    if (this.back > .48) this.drop();
+  }
+  /** where the lens is right now, in the world */
+  after() { const g = this.p.human.group, k = this.mode === 'self' ? .008 : -.008; this.lens.set(PC[0] + F1, PC[1] + k, PC[2] + F3).applyMatrix4(this.m.matrix).applyQuaternion(g.quaternion).add(g.position); }
+  end() { if (this.left) { this.left = false; this.p.anim.release('L', 6); } }
 }
 
 // ---------------------------------------------------------------- a bag on two straps

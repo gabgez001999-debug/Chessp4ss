@@ -53,9 +53,11 @@ class HandGoal {
   constructor() { this.w = 0; this.tw = 0; this.pos = new THREE.Vector3(); this.q = new Float32Array([0, 0, 0, 1]); this.off = [0, 0, 0]; this.pole = null; this.pose = HANDS.relaxed; this.poseW = 0; this.cur = mixHand(HANDS.relaxed, HANDS.relaxed, 0); this.speed = 10; this.key = null; this.bend = null; this.gl = 0; this.gd = .26; this.mp = new THREE.Vector3(); this.mq = new Float32Array(4); this.mo = [0, 0, 0]; this.gp = new THREE.Vector3(); this.gq = new Float32Array(4); this.go = [0, 0, 0]; }
 }
 
+/** degrees the hanging arms keep off a thick coat */
+const ROOM = { milo: 9, kane: 9, goon: 6, cop: 4, m2: 4, m3: 4, m4: 4 };
 export class Animator {
   constructor(human, { style = 'walk', seed = rnd() * 1000 } = {}) {
-    this.h = human; this.rig = human.rig; this.def = human.model.def; this.map = Int16Array.from(BONES, b => this.def.idx[b]); this.k = this.def.hipH / HIP; this.style = style; this.seed = seed;
+    this.h = human; this.rig = human.rig; this.def = human.model.def; this.map = Int16Array.from(BONES, b => this.def.idx[b]); this.k = this.def.hipH / HIP; this.style = style; this.seed = seed; this.armOut = (ROOM[human.model.name] || 0) * Math.PI / 180;
     this.base = new Pose(); this.tmp = new Pose(); this.out = new Pose(); this.phase = rnd(); this.idleT = rnd() * 5; this.idle = 'idle'; this.speed = 0; this.acts = []; this.lookW = 0; this.lookT = new THREE.Vector3(0, 1.6, 5); this.look = null; this.lookYaw = 0; this.lookPitch = 0;
     this.aim = null; this.aimW = 0; this.aimYaw = 0; this.aimPitch = 0; this.lean = 0; this.leanF = 0; this.hands = { L: new HandGoal(), R: new HandGoal() }; this.time = 0; this.footY = [0, 0]; this.drop = 0; this.ground = null; this.onStep = null; this.crouch = 0; this.extra = null; this.breath = 1; this.eye = { y: 0, p: 0, t: 0, ty: 0, tp: 0 }; this.stagger = new Float32Array(3); this.sway = 0; this.legYaw = 0;
   }
@@ -108,6 +110,9 @@ export class Animator {
     const t = this.time, br = Math.sin(t * (1.6 + this.breath * .5)) * .012 * this.breath; this.add('chest', 1, 0, 0, -br); this.add('clavL', 0, 0, 1, br * 1.2); this.add('clavR', 0, 0, 1, -br * 1.2); this.add('neck1', 1, 0, 0, br * .7);
     if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.wring) { const k = this.wring; this.add('spine2', 0, 1, 0, k * .5); this.add('chest', 0, 1, 0, k * .5); this.add('neck1', 0, 1, 0, -k * .8); } if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
     const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { fl.v[i] += (-fl.x[i] * 210 - fl.v[i] * 17) * dt; fl.x[i] += fl.v[i] * dt; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
+    if (this.call || this.ck > .002) { if (this.call) this.cq = this.call; const A = this.cq, k = this.ck = damp(this.ck || 0, this.call ? 1 : 0, 9, dt); this.call = null; this.add('clavR', 0, 1, 0, -A[1] * k); this.add('clavR', 0, 0, 1, -A[0] * k); for (const b of ['neck1', 'head']) { this.add(b, 1, 0, 0, A[3] * k * .5); this.add(b, 0, 0, 1, A[2] * k * .5); this.add(b, 0, 1, 0, A[4] * k * .5); } }
+    // thick sleeves need a little room beside the coat, as long as the arm hangs
+    if (this.armOut) for (const s of 'LR') { const u = this.i('arm' + s) * 3, e = this.i('fore' + s) * 3, W = this.rig.wp, k = clamp((W[u + 1] - W[e + 1]) / this.def.len[e / 3] * 2 - .9); if (k > 0) this.add('arm' + s, 0, 0, 1, (s === 'L' ? 1 : -1) * this.armOut * k); }
     if (this.legYaw) { this.add('hips', 0, 1, 0, this.legYaw); this.add('spine1', 0, 1, 0, -this.legYaw * .5); this.add('spine2', 0, 1, 0, -this.legYaw * .5); }
     if (this.crouch > .001) { this.rig.root[1] -= this.crouch * .42 * this.k; this.add('spine1', 1, 0, 0, this.crouch * .35); this.add('chest', 1, 0, 0, this.crouch * .15); }
   }
@@ -177,7 +182,9 @@ export class Animator {
         // the shoulder girdle helps with far reaches
         const W = rig.wp, dx = x - W[a * 3], dy = y - W[a * 3 + 1], dz = z - W[a * 3 + 2], L = def.len[a] + def.len[f], D = Math.hypot(dx, dy, dz); if (D > L * .9) { const k = clamp((D / L - .9) * 1.6, 0, .32) * g.w; const cx = W[a * 3] - W[c * 3], cy = W[a * 3 + 1] - W[c * 3 + 1], cz = W[a * 3 + 2] - W[c * 3 + 2], cl = Math.hypot(cx, cy, cz); qFromTo(Q, 16, cx / cl, cy / cl, cz / cl, ...norm(cx / cl + dx / D * k, cy / cl + dy / D * k, cz / cl + dz / D * k)); rig.turn(c, Q, 16); }
         let px, py, pz; const sg = s === 'L' ? 1 : -1; if (g.pole) { this.local(g.pole, v2); px = v2.x; py = v2.y; pz = v2.z; } else { const B = g.bend; px = W[a * 3] + sg * (B ? B[0] : .28); py = W[a * 3 + 1] + (B ? B[1] : -.55); pz = W[a * 3 + 2] + (B ? B[2] : -.12); }
-        if (g.w < .6) { px = undefined; } Q.set(rig.wq.subarray(h * 4, h * 4 + 4), 20); rig.ik(a, f, h, x, y, z, g.w, px, py, pz); qNlerp(Q, 24, Q, 20, Q, 8, g.w); rig.setWorld(h, Q, 24);
+        if (g.w < .985) {   // the elbow turns over from where the clip has it to where the goal wants it
+          const W = rig.wp, S = a * 3, E = f * 3, H3 = h * 3, sx = W[S], sy = W[S + 1], sz = W[S + 2]; let ax = W[H3] - sx, ay = W[H3 + 1] - sy, az = W[H3 + 2] - sz, k = 1 / (Math.hypot(ax, ay, az) || 1); ax *= k; ay *= k; az *= k; let ex = W[E] - sx, ey = W[E + 1] - sy, ez = W[E + 2] - sz; k = ex * ax + ey * ay + ez * az; ex -= ax * k; ey -= ay * k; ez -= az * k; const el = Math.hypot(ex, ey, ez);
+          if (el > .004) { let nx = W[H3] + (x - W[H3]) * g.w - sx, ny = W[H3 + 1] + (y - W[H3 + 1]) * g.w - sy, nz = W[H3 + 2] + (z - W[H3 + 2]) * g.w - sz; k = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= k; ny *= k; nz *= k; qFromTo(QE, 0, ax, ay, az, nx, ny, nz); qRot(VE, 0, QE, 0, ex / el, ey / el, ez / el); const ox = VE[0], oy = VE[1], oz = VE[2]; let gx = px - sx, gy = py - sy, gz = pz - sz; k = gx * nx + gy * ny + gz * nz; gx -= nx * k; gy -= ny * k; gz -= nz * k; const cx = oy * gz - oz * gy, cy = oz * gx - ox * gz, cz = ox * gy - oy * gx, th = Math.atan2(cx * nx + cy * ny + cz * nz, ox * gx + oy * gy + oz * gz) * smooth(.2, .95, g.w), co = Math.cos(th), si = Math.sin(th); px = sx + ox * co + (ny * oz - nz * oy) * si; py = sy + oy * co + (nz * ox - nx * oz) * si; pz = sz + oz * co + (nx * oy - ny * ox) * si; } } Q.set(rig.wq.subarray(h * 4, h * 4 + 4), 20); rig.ik(a, f, h, x, y, z, g.w, px, py, pz); qNlerp(Q, 24, Q, 20, Q, 8, g.w); rig.setWorld(h, Q, 24);
       }
       // fingers glide between poses; idle hands never freeze
       const n = this.time, hp = g.tw > 0 ? null : this.handPose?.[s], tp = hp || g.pose, k = 1 - Math.exp(-18 * dt); for (const F in g.cur) for (let j = 0; j < 4; j++) g.cur[F][j] += (tp[F][j] - g.cur[F][j]) * k;
@@ -187,7 +194,7 @@ export class Animator {
   }
 }
 const qBlend = (a, b, k, n) => { for (let i = 0; i < n; i++) qNlerp(a, i * 4, a, i * 4, b, i * 4, k); };
-const q5 = new THREE.Quaternion(), q6 = new THREE.Quaternion();
+const q5 = new THREE.Quaternion(), q6 = new THREE.Quaternion(), QE = new Float32Array(4), VE = new Float32Array(3);
 const norm = (x, y, z) => { const l = 1 / Math.hypot(x, y, z); return [x * l, y * l, z * l]; };
 /** Quaternion of a grip frame from its palm normal and finger direction (world or model space). */
 export function gripQuat(palm, fingers, out = new THREE.Quaternion()) {
