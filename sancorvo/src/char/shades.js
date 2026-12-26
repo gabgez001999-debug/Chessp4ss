@@ -1,0 +1,45 @@
+// Sunglasses that fit. The face around the eyes is measured from the mesh, the frame is bent around it: lenses a few millimetres
+// in front of nose, lashes and cheeks, side arms along the temples as far as the ear. Nothing touches, nothing goes through.
+import * as THREE from '../../vendor/three.js';
+import { patch } from '../render/common.js';
+/** 0 none, 1 black, 2 gold, 3 ice, 4 rose */
+export const SPECS = [null, { lens: 0x07080a, frame: 0x0b0c0e, metal: 0, rough: .10 }, { lens: 0xc98a24, frame: 0x8a6a34, metal: .85, rough: .16 }, { lens: 0x7fc4e8, frame: 0xc9d2d8, metal: .85, rough: .14 }, { lens: 0xe08aa0, frame: 0x2a1a1e, metal: .8, rough: .16 }];
+const done = new Map(), mats = [], S = .0025, X0 = -.0875, Y0 = -.035, NX = 71, NY = 29, IN = .0095, HW = .0255, HH = .0205, CX = IN + HW, BX = 3.4, BY = 1.6, GAP = .0022, RIM = .0026;
+/** front of the face as a height map, and the width of the skull at the height of the arms */
+function measure(m) {
+  const d = m.def, e = d.p('eyeL').add(d.p('eyeR')).multiplyScalar(.5), front = new Float32Array(NX * NY).fill(-9), side = [new Map(), new Map()], ay = .008;
+  for (const k of m.hero ? ['head', 'eye', 'cornea', 'lash', 'brow'] : ['body']) {
+    const g = m.geo[k]; if (!g) continue; const p = g.attributes.position, ix = g.index, rg = g.attributes.region; for (let i = 0; i < ix.count; i += 3) {
+      const q = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (rg && rg.getZ(q[0]) > .5) continue; const P = q.map(v => [p.getX(v), p.getY(v) - e.y, p.getZ(v)]); const lo = Math.min(P[0][1], P[1][1], P[2][1]), hi = Math.max(P[0][1], P[1][1], P[2][1]); if (hi < Y0 || lo > -Y0 || Math.max(P[0][2], P[1][2], P[2][2]) < e.z - .13) continue;
+      const [A, B, C] = P, D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); if (Math.abs(D) > 1e-10) { const x0 = Math.max(0, Math.ceil((Math.min(A[0], B[0], C[0]) - X0) / S)), x1 = Math.min(NX - 1, Math.floor((Math.max(A[0], B[0], C[0]) - X0) / S)), y0 = Math.max(0, Math.ceil((lo - Y0) / S)), y1 = Math.min(NY - 1, Math.floor((hi - Y0) / S)); for (let r = y0; r <= y1; r++) for (let c = x0; c <= x1; c++) { const x = X0 + c * S, y = Y0 + r * S, u = ((x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1])) / D, v = ((B[0] - A[0]) * (y - A[1]) - (x - A[0]) * (B[1] - A[1])) / D; if (u < -.02 || v < -.02 || u + v > 1.02) continue; const z = A[2] + u * (B[2] - A[2]) + v * (C[2] - A[2]), o = r * NX + c; if (z > front[o]) front[o] = z; } }
+      if ((k === 'head' || k === 'body') && hi > ay - .004 && lo < ay + .004) for (let n = 0; n < 3; n++) { const a = P[n], b = P[(n + 1) % 3], L = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / .0015)); for (let j = 0; j <= L; j++) { const t = j / L, y = a[1] + (b[1] - a[1]) * t; if (Math.abs(y - ay) > .0045) continue; const x = a[0] + (b[0] - a[0]) * t, z = Math.round((a[2] + (b[2] - a[2]) * t - e.z) / .004), s = side[x > 0 ? 0 : 1], w = Math.abs(x); if (w > (s.get(z) || 0)) s.set(z, w); } }
+    }
+  }
+  return { e, front, side, ay };
+}
+const at = (F, x, y) => { let z = -9; const c = (x - X0) / S, r = (y - Y0) / S; for (let i = Math.floor(c); i <= Math.ceil(c); i++) for (let j = Math.floor(r); j <= Math.ceil(r); j++) if (i >= 0 && i < NX && j >= 0 && j < NY) z = Math.max(z, F[j * NX + i]); return z; };
+/** outline of one lens, a rounded trapezoid; k > 0 grows it by that much */
+const edge = (a, s, k = 0) => { const c = Math.cos(a), n = Math.sin(a), y = Math.sign(n) * Math.abs(n) ** .72 * (HH + k), x = Math.sign(c) * Math.abs(c) ** .66 * (HW + k) * (n < 0 ? 1 + .13 * n : 1); return [s * (CX + x + (n < 0 ? -n * .0028 : 0)), y - .001]; };
+function build(m) {
+  const { e, front, side, ay } = measure(m), Z = (x, y) => -BX * x * x - BY * y * y, N = 28, P = [], C = [], I = [], NR = []; let zc = -9; const need = (x, y) => { zc = Math.max(zc, at(front, x, y) - Z(x, y) + GAP + .0016); };
+  for (const s of [1, -1]) for (let i = 0; i < 48; i++) for (const k of [0, RIM, -.007, -.014]) need(...edge(i / 48 * Math.PI * 2, s, k)); for (let x = -.012; x <= .0121; x += .002) for (const y of [.004, .007, .010]) need(x, y);
+  const v = (x, y, z, n, c) => { P.push(x, y + e.y, z); NR.push(...n); C.push(c); return P.length / 3 - 1; }, quad = (a, b, c, d) => I.push(a, b, c, a, c, d), nz = (x, y) => { const l = Math.hypot(2 * BX * x, 2 * BY * y, 1); return [2 * BX * x / l, 2 * BY * y / l, 1 / l]; };
+  const face = (a, b, c, d, col) => { const u = [0, 1, 2].map(i => b[i] - a[i]), w = [0, 1, 2].map(i => d[i] - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, q = n.map(x => x / l); quad(...[a, b, c, d].map(p => v(...p, q, col))); };
+  for (const s of [1, -1]) {
+    { const o = v(s * CX, 0, zc + Z(CX, 0), nz(s * CX, 0), 0), R = [.5, 1].map(k => Array.from({ length: N }, (_, i) => { const [x1, y1] = edge(i / N * Math.PI * 2, s), x = s * CX + (x1 - s * CX) * k, y = y1 * k; return v(x, y, zc + Z(x, y), nz(x, y), 0); })); for (let i = 0; i < N; i++) { const j = (i + 1) % N; s > 0 ? I.push(o, R[0][i], R[0][j]) : I.push(o, R[0][j], R[0][i]); s > 0 ? quad(R[0][i], R[1][i], R[1][j], R[0][j]) : quad(R[0][j], R[1][j], R[1][i], R[0][i]); } }
+    // the rim: a square ring around the lens
+    for (let i = 0; i < N; i++) { const A = i / N * Math.PI * 2, B = (i + 1) / N * Math.PI * 2, q = (a, k, d) => { const [x, y] = edge(a, s, k); return [x, y, zc + Z(x, y) + d]; }, f = (a, b, c, d) => s > 0 ? face(a, b, c, d, 1) : face(d, c, b, a, 1); f(q(A, 0, .0016), q(A, RIM, .0016), q(B, RIM, .0016), q(B, 0, .0016)); f(q(A, RIM, .0016), q(A, RIM, -.0016), q(B, RIM, -.0016), q(B, RIM, .0016)); f(q(A, 0, -.0016), q(A, 0, .0016), q(B, 0, .0016), q(B, 0, -.0016)); f(q(A, RIM, -.0016), q(A, 0, -.0016), q(B, 0, -.0016), q(B, RIM, -.0016)); }
+    // the arm: a taut string from the hinge over the temple to the ear
+    const M = side[s > 0 ? 0 : 1], xh = CX + HW + RIM, zh = zc + Z(xh, ay), L = [[zh, xh]]; let was = 0; for (let k = Math.floor((zh - e.z) / .004) - 1; k > -30; k--) { const w = M.get(k); if (!w) continue; if (was && k < -9 && w - was > .0055) break; was = w; L.push([e.z + k * .004, w + GAP]); } while (L.length > 3 && L[L.length - 1][0] > zh - .02) L.pop();
+    const H = []; for (const q of L) { while (H.length > 1) { const [a, b] = [H[H.length - 2], H[H.length - 1]]; if ((b[1] - a[1]) * (q[0] - a[0]) - (q[1] - a[1]) * (b[0] - a[0]) >= 0) H.pop(); else break; } H.push(q); }
+    for (let i = 0; i + 1 < H.length; i++) { const [z0, x0] = H[i], [z1, x1] = H[i + 1], y0 = ay - .0022, y1 = ay + .0022, t = .0022, q = (x, y, z) => [s * x, y, z], f = (a, b, c, d) => s > 0 ? face(a, b, c, d, 1) : face(d, c, b, a, 1); f(q(x0 + t, y0, z0), q(x1 + t, y0, z1), q(x1 + t, y1, z1), q(x0 + t, y1, z0)); f(q(x0, y1, z0), q(x1, y1, z1), q(x1, y0, z1), q(x0, y0, z0)); f(q(x0, y1, z0), q(x0 + t, y1, z0), q(x1 + t, y1, z1), q(x1, y1, z1)); f(q(x0, y0, z0), q(x1, y0, z1), q(x1 + t, y0, z1), q(x0 + t, y0, z0)); if (!i) f(q(x0 - .003, y0, z0), q(x0 + t, y0, z0), q(x0 + t, y1, z0), q(x0 - .003, y1, z0)); if (i + 2 === H.length) f(q(x1 + t, y0, z1), q(x1, y0, z1), q(x1, y1, z1), q(x1 + t, y1, z1)); }
+  }
+  { const n = 6, q = (i, y, d) => { const x = (i / n * 2 - 1) * (IN + .001), h = y + .0016 * (1 - (x / IN) ** 2); return [x, h, zc + Z(x, h) + d]; }; for (let i = 0; i < n; i++) { face(q(i, .0045, .0016), q(i + 1, .0045, .0016), q(i + 1, .0085, .0016), q(i, .0085, .0016), 1); face(q(i, .0085, .0016), q(i + 1, .0085, .0016), q(i + 1, .0085, -.0016), q(i, .0085, -.0016), 1); face(q(i, .0045, -.0016), q(i + 1, .0045, -.0016), q(i + 1, .0045, .0016), q(i, .0045, .0016), 1); face(q(i, .0085, -.0016), q(i + 1, .0085, -.0016), q(i + 1, .0045, -.0016), q(i, .0045, -.0016), 1); } }
+  const n = P.length / 3, J = new Uint8Array(n * 4), W = new Uint8Array(n * 4), hd = m.def.idx.head; for (let i = 0; i < n; i++) { J[i * 4] = hd; W[i * 4] = 255; }
+  return { P: new THREE.Float32BufferAttribute(P, 3), N: new THREE.Float32BufferAttribute(NR, 3), J: new THREE.BufferAttribute(J, 4), W: new THREE.BufferAttribute(W, 4, true), I, C, m };
+}
+/** geometry and material for one figure */
+export function shades(model, kind) {
+  const D = SPECS[kind]; if (!D) return null; const key = model.name + kind; let g = done.get(key); if (!g) { const b = done.get(model.name) || build(model); done.set(model.name, b); g = new THREE.BufferGeometry(); g.setAttribute('position', b.P); g.setAttribute('normal', b.N); g.setAttribute('skinIndex', b.J); g.setAttribute('skinWeight', b.W); g.setIndex(b.I); const c = new THREE.Color(), col = new Float32Array(b.C.length * 3); b.C.forEach((f, i) => c.setHex(f ? D.frame : D.lens).toArray(col, i * 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .95, 0), 1.5); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1.2, -.3, -1.2), new THREE.Vector3(1.2, 2.2, 1.2)); done.set(key, g); }
+  return { geo: g, mat: mats[kind] ??= patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: D.rough, metalness: D.metal, envMapIntensity: 1.2 }), { key: 'specs' }) };
+}

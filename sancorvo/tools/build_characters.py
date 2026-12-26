@@ -628,6 +628,19 @@ def extras(name, s, parts, J):
     return out
 
 
+def outside(pos, tri, kind):
+    """The head part also holds strips of outer skin at the neck. Only the largest closed piece is really the inside of the mouth, the rest is skin like the body."""
+    m = np.where(kind == 'mouth')[0]
+    if not len(m): return kind
+    _, at = np.unique(np.round(pos * 5000).astype(int), axis=0, return_inverse=True); at = at.ravel(); up = np.arange(at.max() + 1)
+    def root(i):
+        while up[i] != i: up[i] = up[up[i]]; i = up[i]
+        return i
+    T = at[tri[m]]
+    for a, b, c in T: r = root(a); up[root(b)] = r; up[root(c)] = r
+    r = np.array([root(a) for a in T[:, 0]]); u, n = np.unique(r, return_counts=True); kind = kind.copy(); kind[m[r != u[n.argmax()]]] = 'skin'; print('  mouth', n.max(), 'of', len(m), 'triangles'); return kind
+
+
 def crowd(name):
     s, parts, J, T = build(name); full = skin_texture(s)
     A = np.zeros((AT, AT, 4), np.float32); A[..., 3] = 1; N = np.zeros((AT, AT, 3), np.float32); N[..., :2] = .5; N[..., 2] = 1
@@ -658,6 +671,7 @@ def crowd(name):
             if k in ('head', 'skin'):
                 ih = inside(uv, tri, HEAD_UV); ha = inside(uv, tri, HAND_UV)
                 kind = np.where(ih, 'head', np.where(ha, 'hand', 'skin' if k == 'skin' else 'mouth'))
+                if k == 'head': kind = outside(q['pos'], tri, kind)
                 nt, src, tag = [], [], []                                                     # split at island borders
                 for kk in np.unique(kind): u, inv = np.unique(tri[kind == kk], return_inverse=True); nt.append(inv.reshape(-1, 3) + len(src)); src += list(u); tag += [kk] * len(u)
                 src = np.array(src); q = {a: b[src] for a, b in q.items() if a in ('pos', 'nrm', 'j', 'w')}; uv = uv[src]; tri = np.concatenate(nt); cell = np.array(tag, object); reg = np.zeros((len(uv), 4), np.uint8); reg[:, 3] = 255

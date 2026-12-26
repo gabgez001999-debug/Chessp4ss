@@ -454,3 +454,26 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .net .sy{display:grid!important}
 .touch.tall .sy{left:calc(var(--sl) + 134px);top:calc(var(--st) + 60px)}
 .row label .dot+*,.room .row small{line-height:1.25;padding-bottom:3px}
+/* who you are */
+#menu.p-ava{touch-action:none;background:linear-gradient(90deg,rgba(9,13,21,.84),rgba(9,13,21,.6) 40%,rgba(9,13,21,0) 58%)}
+.tall #menu.p-ava{background:linear-gradient(0deg,rgba(9,13,21,.92),rgba(9,13,21,.74) 46%,rgba(9,13,21,0) 60%)}
+.page.ava{justify-content:flex-start}
+.tall .page.ava{justify-content:flex-end}
+.page.ava .scroll{width:min(520px,50vw);height:min(400px,66vh);flex:0 1 auto}
+.tall .page.ava .scroll{width:100%;height:min(360px,44vh)}
+.tall .who{grid-template-columns:repeat(5,1fr)}
+.page.ava h2{margin-bottom:1.6vmin}
+.ch.tabs{justify-content:flex-start;padding:7px 0 8px}
+.who{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:6px;padding:3px}
+.who button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:16px;line-height:1.1;color:#c6cdd6;touch-action:manipulation}
+.who i{display:block;width:100%;max-width:62px;aspect-ratio:1;border-radius:8px;background:rgba(246,241,231,.12) var(--faces,none) calc(var(--i)*100%/12) 0/1300% 100%}
+.who .on{color:var(--amber);font-weight:700}
+.who .on i{outline:3px solid var(--amber)}
+.pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:8px;padding:3px 3px 6px}
+.pal .sw{height:40px;border-radius:8px;background:var(--c);box-shadow:inset 0 0 0 1px rgba(246,241,231,.28);touch-action:manipulation}
+.pal .as{grid-column:span 2;height:40px;border-radius:8px;background:rgba(246,241,231,.12);font-size:17px;touch-action:manipulation}
+.pal .on{outline:3px solid var(--amber);outline-offset:1px}
+.pal button:focus-visible,.who button:focus-visible{outline:3px solid var(--chalk);outline-offset:1px}
+.ch.gl{justify-content:flex-start;padding:3px}
+.ch.gl button{background:rgba(246,241,231,.12)}.ch.gl button.on{background:var(--amber)}
+.two{display:flex;gap:8vmin;align-items:center;margin-top:1.4vmin}

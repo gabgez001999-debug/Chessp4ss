@@ -4,6 +4,7 @@ import { loadPack, loadTex, loadJSON, base } from '../core/assets.js';
 import { patch, makeDents, U } from '../render/common.js';
 import { RigDef, Rig } from './rig.js';
 import { clamp } from '../core/m.js';
+import { shades } from './shades.js';
 
 const dir = base + 'char/';
 const cache = new Map();
@@ -90,7 +91,7 @@ function pieces(g, L, name) {
 }
 /** How bright the cloth of every figure is as made: top, legs, hair. A dye swaps the colour and keeps folds, seams and wear. 0: nothing to dye there. */
 const LUM = { milo: [.048, .082, .023], zoe: [.0055, .0925, .0081], kane: [.022, .022, .055], cop: [.0134, .0055, .0056], goon: [.328, 0, .0062], f1: [.318, .124, .377], f2: [.323, .332, .0056], f3: [0, .292, .0154], f4: [.31, .0914, .0112], m1: [.323, .0862, .0022], m2: [.337, .093, .0184], m3: [0, .0863, .0067], m4: [.352, .352, .076] };
-const DYE = `uniform vec4 uDye[3]; vec3 dye(vec3 c, float k, vec4 d) { if (d.a <= 0. || k < .01) return c; float l = dot(c, vec3(.2126, .7152, .0722)) * d.a; return mix(c, min(d.rgb * (.12 + .88 * min(l, 2.4)), vec3(.9)), k * (1. - smoothstep(5., 9., l))); }`;
+const DYE = `uniform vec4 uDye[3]; vec3 dye(vec3 c, float k, vec4 d, float print) { if (d.a <= 0. || k < .01) return c; float l = dot(c, vec3(.2126, .7152, .0722)) * d.a; return mix(c, min(d.rgb * (.12 + .88 * min(l, 2.4)), vec3(.9)), k * (1. - print * smoothstep(5., 9., l))); }`;   // print: letters and pictures on the cloth stay
 
 const SHELLS = 7;
 /** Stack copies of the hair mesh; the shader pushes them outwards and thins them into strands. */
@@ -130,7 +131,7 @@ export function hairMaterial(map, wet, dent, len, dyes) {
     // skylight glides along the strands too, so dark hair keeps its texture in the shade
     end: '{ vec3 Vw = normalize(vViewPosition), T = normalize(vFlow + normal * (hairN - .5) * .5); float tv = dot(T, Vw), nv = clamp(dot(normal, Vw), 0., 1.), sh = pow(max(1. - tv * tv, 0.), 3.) * (.15 + 1.5 * hairN * hairN); outgoingLight += reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(.006)) * sh * (.045 + .20 * pow(1. - nv, 3.)); }',
     replace: { '#include <map_fragment>': `#include <map_fragment>
-      diffuseColor.rgb = dye(diffuseColor.rgb, 1., uDye[2]);
+      diffuseColor.rgb = dye(diffuseColor.rgb, 1., uDye[2], 0.);
       { vec4 a0 = texture2D(uStrand, vMapUv * vec2(1.9, 2.1)), a1 = texture2D(uStrand, vMapUv * 3.3 + .37); float k = a0.r * .65 + a1.g * .35; hairN = a1.b;
         diffuseColor.a *= vShell < .01 ? 1. : smoothstep(vShell * .62 + .12, vShell * .62 + .30, k);
         diffuseColor.rgb *= mix(.55, 1.12, vShell) * mix(.78, 1.2, a1.r); }`,
@@ -185,7 +186,7 @@ export class Human {
     if (model.hero) this.buildHero(); else this.buildCrowd();
   }
   add(key, mat, o = {}) {
-    const g = this.model.geo[key]; if (!g) return;
+    const g = o.geo || this.model.geo[key]; if (!g) return;
     const m = new THREE.SkinnedMesh(g, mat); m.name = key; m.bindMode = 'detached'; m.skeleton = this.rig; m.bindMatrix.identity(); m.bindMatrixInverse.identity();
     m.boundingSphere = g.boundingSphere; m.castShadow = o.cast ?? true; m.receiveShadow = o.receive ?? true; m.renderOrder = o.order ?? 0;
     if (g.morphAttributes.position) { this.faces.push(m); }
@@ -202,7 +203,7 @@ export class Human {
       return patch(m, { dents: dent, skin: true, wet, flush, key: n ? 'n' : '', uniforms: n && { skinN: { value: n } }, fragPars: n && 'uniform sampler2D skinN;', replace: n && { '#include <roughnessmap_fragment>': SKIN_ROUGH, '#include <normal_fragment_maps>': SKIN_NORM } });
     };
     this.add('head', skin(t.head, t.headn)); this.add('hand', skin(t.hand, t.handn)); this.add('skin', skin(t.skin)); { const m = P({ map: t.skin, roughness: .5, envMapIntensity: .5 }); this.add('mouth', patch(m, { dents: dent, skin: true, wet, flush, ...oral, key: 'oral' }), { cast: false }); }
-    for (const k in this.model.geo) if (k.startsWith('wear')) this.add(k, patch(P({ map: t[k], normalMap: t[k + 'n'], roughness: .84, sheen: .25, sheenRoughness: .6, sheenColor: new THREE.Color(.5, .5, .55), side: THREE.DoubleSide }), { dents: dent, wet, key: 'cloth', uniforms: { uDye: { value: this.dyes } }, vertPars: 'attribute vec4 region; varying vec2 vRegion;', vertBegin: 'vRegion = region.rg;', fragPars: 'varying vec2 vRegion;' + DYE, replace: { '#include <map_fragment>': '#include <map_fragment>\n diffuseColor.rgb = dye(dye(diffuseColor.rgb, vRegion.x, uDye[0]), vRegion.y, uDye[1]);' } }));
+    for (const k in this.model.geo) if (k.startsWith('wear')) this.add(k, patch(P({ map: t[k], normalMap: t[k + 'n'], roughness: .84, sheen: .25, sheenRoughness: .6, sheenColor: new THREE.Color(.5, .5, .55), side: THREE.DoubleSide }), { dents: dent, wet, key: 'cloth', uniforms: { uDye: { value: this.dyes } }, vertPars: 'attribute vec4 region; varying vec2 vRegion;', vertBegin: 'vRegion = region.rg;', fragPars: 'varying vec2 vRegion;' + DYE, replace: { '#include <map_fragment>': '#include <map_fragment>\n diffuseColor.rgb = dye(dye(diffuseColor.rgb, vRegion.x, uDye[0], 1.), vRegion.y, uDye[1], 1.);' } }));
     this.add('eye', patch(P({ map: t.eye, roughness: .28, specularIntensity: .5 }), { key: 'eye', frag: '', dents: dent }), { cast: false });
     this.add('cornea', patch(P({ color: 0xffffff, transparent: true, opacity: .1, roughness: .02, specularIntensity: 1, depthWrite: false }), { key: 'cornea', dents: dent, end: 'float cl = dot(outgoingLight - totalDiffuse, vec3(.3333)); diffuseColor.a = clamp(cl * 1.4, 0., .95); outgoingLight = (outgoingLight - totalDiffuse) / max(diffuseColor.a, .02);' }), { cast: false, receive: false, order: 2 });
     this.add('teeth', patch(P({ map: t.teeth, color: 0xf2e2c8, roughness: .26, envMapIntensity: .3 }), { key: 'teeth', ...oral }), { cast: false });
@@ -224,14 +225,18 @@ export class Human {
     const m = new THREE.MeshPhysicalMaterial({ map: t.atlas, normalMap: t.atlasn, roughness: .82, specularIntensity: .55, alphaTest: .42, side: THREE.DoubleSide });
     this.body = this.add('body', patch(m, { dents: this.dent, skin: true, wet: this.wet, flush: this.flush, key: 'crowd', uniforms: { uTint: { value: this.tint }, uDye: { value: this.dyes } },
       vertPars: 'attribute vec4 region; varying vec4 vRegion;', vertBegin: 'vRegion = region;', fragPars: 'varying vec4 vRegion; uniform vec3 uTint[3];' + DYE,
-      replace: { '#include <map_fragment>': '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.), uTint[0], vRegion.r) * mix(vec3(1.), uTint[1], vRegion.g) * mix(vec3(1.), uTint[2], vRegion.b); diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, vRegion.r, uDye[0]), vRegion.g, uDye[1]), vRegion.b, uDye[2]);', '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(roughness, .5, vRegion.a);' } }));
+      replace: { '#include <map_fragment>': '#include <map_fragment>\n diffuseColor.rgb *= mix(vec3(1.), uTint[0], vRegion.r) * mix(vec3(1.), uTint[1], vRegion.g) * mix(vec3(1.), uTint[2], vRegion.b); diffuseColor.rgb = dye(dye(dye(diffuseColor.rgb, vRegion.r, uDye[0], 1.), vRegion.g, uDye[1], 1.), vRegion.b, uDye[2], 0.);', '#include <roughnessmap_fragment>': 'float roughnessFactor = mix(roughness, .5, vRegion.a);' } }));
   }
   /** what can be changed on this figure: top, legs, hair */
   static parts(name) { return LUM[name] || []; }
   /** colours for top, legs and hair as 0xrrggbb, -1 = as made */
-  dress(c = []) { const B = LUM[this.model.name] || [], k = new THREE.Color(); this.dyes.forEach((u, i) => { const h = c[i] ?? -1; if (h < 0 || !B[i]) u.set(0, 0, 0, 0); else { k.setHex(h); u.set(k.r, k.g, k.b, 1 / B[i]); } }); return this; }
+  dress(c = []) { const B = LUM[this.model.name] || [], k = new THREE.Color(); this.dyes.forEach((u, i) => { const h = c[i] ?? -1; if (h < 0 || !B[i]) u.set(0, 0, 0, 0); else { k.setHex(h); u.set(k.r, k.g, k.b, 1 / B[i]); } }); this.glasses(c[3] > 0 ? c[3] : 0); return this; }
+  glasses(n) {
+    if (this.model.name === 'goon' || n === (this.specN || 0)) return; this.specN = n; const o = this.specs; if (o) { o.removeFromParent(); for (const k of ['meshes', 'outer']) { const i = this[k]?.indexOf(o) ?? -1; if (i >= 0) this[k].splice(i, 1); } this.specs = null; }
+    const q = shades(this.model, n); if (!q) return; this.specs = this.add('specs', q.mat, { geo: q.geo, cast: false }); this.outer?.push(this.specs); if (this.solid) this.specs.visible = this.level > 0;
+  }
   /** 0 = close, 1 = mid, 2 = far */
-  setLod(i) { const l = this.model.geo.body?.lods; if (!l || this.lod === i) return; this.lod = i; this.body.geometry = l[Math.min(i, l.length - 1)]; }
+  setLod(i) { const l = this.model.geo.body?.lods; if (!l || this.lod === i) return; this.lod = i; this.body.geometry = l[Math.min(i, l.length - 1)]; if (this.specs) this.specs.visible = i < 2; }
   /** Push face weights to the GPU. */
   updateFace() {
     const n = this.model.morphs;

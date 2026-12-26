@@ -18,6 +18,7 @@ import { warm } from './game/warm.js';
 import { DashCam } from './cam/dashcam.js';
 import { Phone } from './phone/phone.js';
 import { Online } from './ui/online.js';
+import { Wardrobe } from './ui/wardrobe.js';
 import { tidy } from './net/bytes.js';
 const KEY = 'sancorvo1', app = document.getElementById('app'), cv = document.getElementById('cv'), load = document.getElementById('load');
 /** set by the Windows program: its save file and a key for writing it */
@@ -46,7 +47,7 @@ export async function start(hot = {}) {
     },
   };
   const save = g.save = () => { const o = { v: 1, set, stats: { ...S, guns: ctl.guns, cur: ctl.cur } }; write(o); return o; }; if (S.guns) { ctl.guns = { fist: 0, ...S.guns }; ctl.equip(S.cur in ctl.guns ? S.cur : 'fist'); } for (const k of ['all', 'music', 'voice', 'sfx']) g.audio.vol[k] = set[k]; g.input.sens = set.sens; g.input.inv = set.inv; hud.subs = !!set.subs; touch.steerBy = set.steer; dash.auto = set.dash; g.audio.st = S.radio ?? 0; g.input.onMode = m => { app.classList.toggle('touch', m === 'touch'); hud.last = {}; if (hud.objS) hud.obj(hud.objS); }; g.input.onMode(g.input.mode);
-  const menu = A.menu = new Menu(g, app, A), on = new Online(g, app, A); let dr = null; g.app = A;
+  const menu = A.menu = new Menu(g, app, A), on = new Online(g, app, A), ward = new Wardrobe(g, app, A); let dr = null; g.app = A;
   function title() { g.playing = false; hud.show = false; hud.obj(''); hud.tip(''); hud.bar(''); g.input.unlock(); g.hour = 18.1; g.holdTime = true; g.rain = g.rainT = 0; dr = drone(g); ctl.lock = true; g.police.reset(); g.police.on = false; const [x, z] = warp(-30, 110), p = g.player; if (p.inCar) p.leave(true); if (p.rag) p.stopRag(.01); p.dead = false; p.hp = p.max; p.state = 'foot'; p.place(x, ground(x, z), z, 0); p.want.speed = 0; menu.show('title'); g.audio.score('title', { fade: 2 }); }
   if (window.claude?.hot?.snapshot) window.claude.hot.snapshot(save);
   if (PC) { g.audio.unlock(); setInterval(() => fetch('alive').catch(() => { }), 5000); }
@@ -56,7 +57,7 @@ export async function start(hot = {}) {
   // film scenes last longer than a phone waits before it goes dark
   let awake = null; setInterval(async () => { if (!awake && g.playing && !g.paused && !document.hidden && navigator.wakeLock) try { awake = await navigator.wakeLock.request('screen'); awake.addEventListener('release', () => { awake = null; }); } catch { awake = {}; } }, 4000);
   let last = 0; const loop = t => { requestAnimationFrame(loop); if (document.hidden) { last = t; return; } const dt = Math.min(.1, (t - last) / 1000 || .016); last = t; tick(dt); };
-  const tick = g.tick = (dt, draw = true) => { menu.pad(); if (g.playing && !g.paused && !menu.open && (g.input.hit.pause || g.input.q.has('pause')) && !cine.on) { g.input.q.delete('pause'); A.pause(); } if (g.playing && !g.paused && g.input.hit.map && !cine.on) A.pause('map'); if (dr) { cine.on = false; } g.dr = dr; g.update(dt); if (dr) { dr.step(dt); g.finishCamera(dt); } touch.update(dt); if (draw && (!g.paused || g.frame % 6 === 0 || draw === 2)) g.render(dt); };
+  const tick = g.tick = (dt, draw = true) => { menu.pad(); if (g.playing && !g.paused && !menu.open && (g.input.hit.pause || g.input.q.has('pause')) && !cine.on) { g.input.q.delete('pause'); A.pause(); } if (g.playing && !g.paused && g.input.hit.map && !cine.on) A.pause('map'); if (dr) { cine.on = false; } const eye = ward.on ? ward : dr; g.dr = dr; g.update(dt); if (eye) { eye.step(dt); g.finishCamera(dt); } touch.update(dt); if (draw && (!g.paused || g.frame % 6 === 0 || draw === 2)) g.render(dt); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (dash.on) coarse ? dash.stop() : dash.film.hold(true); if (tel.cam.film) coarse ? tel.cam.cut() : tel.cam.film.hold(true); g.audio.pause(true); if (g.playing && !cine.on) A.pause(); } else if (!g.paused || cine.on) g.audio.pause(false); }); addEventListener('pagehide', () => { save(); on.net?.link?.close?.(); }); addEventListener('pageshow', e => { if (e.persisted && on.net) A.go('quit'); }); addEventListener('pointerdown', () => { g.audio.unlock(); g.audio.pause(false); }, true);
   if (!q.has('manual')) requestAnimationFrame(loop); window.READY = 1;
 }
