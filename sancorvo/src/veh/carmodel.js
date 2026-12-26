@@ -3,6 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { loadPack, base } from '../core/assets.js';
 import { patch, U } from '../render/common.js';
 import { clamp, hash } from '../core/m.js';
+import { outline } from './door.js';
 
 export const MAT = Object.fromEntries('PAINT,PAINT2,TRIM,CHROME,RUBBER,CABIN,SEAT,HEAD,TAIL,TURN,REV,PRED,PBLUE,PLATE,UNDER,GRILLE,SCREEN,RIM,DISC,SIGN,DECAL,REFL,STEEL,LINER'.split(',').map((k, i) => [k, i]));
 export const PART = { BODY: 0, DFL: 1, DFR: 2, DRL: 3, DRR: 4, HOOD: 5, TRUNK: 6 };
@@ -34,7 +35,7 @@ export class CarModel {
       const A = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(p.get(e.nrm), 3, true), info: new THREE.BufferAttribute(p.get(e.info), 4) }; if (e.uv) A.uv = new THREE.BufferAttribute(p.get(e.uv), 2, true); const I = p.get(e.idx), nr = A.normal;
       if (k === 'glass') for (let i = 0; i < e.n; i++) { const o = i * 4, a = A.info.array, x = P[i * 3], z = P[i * 3 + 2]; a[o + 3] = a[o] === 1 ? (z > 0 ? 5 : 6) : Math.abs(nr.getX(i)) > .62 ? (x > 0 ? 3 : 4) : z > (h.glass.gh.zf1 + h.glass.gh.zr1) / 2 ? 1 : 2; }
       if (k === 'body') { // where the driver's door ends and its handle sits
-        const inf = A.info.array; let z0 = 9, z1 = -9; for (let i = 0; i < e.n; i++) if (inf[i * 4 + 1] === 1) { const z = P[i * 3 + 2]; z0 = Math.min(z0, z); if (P[i * 3 + 1] < .8) z1 = Math.max(z1, z); } let bx = -9; const sy = z => { const S = h.shoulder; let j = 1; while (j < S.length - 1 && S[j][0] < z) j++; const [a, b] = [S[j - 1], S[j]]; return a[1] + (b[1] - a[1]) * clamp((z - a[0]) / (b[0] - a[0])); }; h.handle = [h.dim[0] / 2, sy(z0 + .17) - .115, z0 + .17]; for (let i = 0; i < e.n; i++) if (inf[i * 4 + 1] === 1) { const y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(z - h.handle[2]) < .09 && Math.abs(y - h.handle[1]) < .03) bx = Math.max(bx, P[i * 3]); } if (bx > 0) h.handle[0] = bx - .010; h.doorZ = [z0, z1];
+        const inf = A.info.array; let z0 = 9, z1 = -9; for (let i = 0; i < e.n; i++) if (inf[i * 4 + 1] === 1) { const z = P[i * 3 + 2]; z0 = Math.min(z0, z); if (P[i * 3 + 1] < .8) z1 = Math.max(z1, z); } let bx = -9; const sy = z => { const S = h.shoulder; let j = 1; while (j < S.length - 1 && S[j][0] < z) j++; const [a, b] = [S[j - 1], S[j]]; return a[1] + (b[1] - a[1]) * clamp((z - a[0]) / (b[0] - a[0])); }; h.handle = [h.dim[0] / 2, sy(z0 + .17) - .115, z0 + .17]; for (let i = 0; i < e.n; i++) if (inf[i * 4 + 1] === 1) { const y = P[i * 3 + 1], z = P[i * 3 + 2]; if (Math.abs(z - h.handle[2]) < .09 && Math.abs(y - h.handle[1]) < .03) bx = Math.max(bx, P[i * 3]); } if (bx > 0) h.handle[0] = bx - .010; h.doorZ = [z0, z1]; h.leaf = {}; for (const q of [1, 3]) if (h.hinge[q]) h.leaf[q] = outline(P, inf, e.n, q, h.hinge[q], h.belt);
       }
       m.geo[k] = e.lods.map(([o, n]) => { const g = new THREE.BufferGeometry(); for (const a in A) g.setAttribute(a, A[a]); g.setIndex(new THREE.BufferAttribute(I.subarray(o, o + n), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .6, 0), k === 'wheel' ? .6 : 3.4); return g; });
     }

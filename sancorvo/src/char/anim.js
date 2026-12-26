@@ -50,7 +50,7 @@ const Q = new Float32Array(40), V = new Float32Array(12), v1 = new THREE.Vector3
 
 /** What a hand should do this frame. Set by weapons, cars, cutscenes. */
 class HandGoal {
-  constructor() { this.w = 0; this.tw = 0; this.pos = new THREE.Vector3(); this.q = new Float32Array([0, 0, 0, 1]); this.off = [0, 0, 0]; this.pole = null; this.pose = HANDS.relaxed; this.poseW = 0; this.cur = mixHand(HANDS.relaxed, HANDS.relaxed, 0); this.speed = 10; this.space = null; }
+  constructor() { this.w = 0; this.tw = 0; this.pos = new THREE.Vector3(); this.q = new Float32Array([0, 0, 0, 1]); this.off = [0, 0, 0]; this.pole = null; this.pose = HANDS.relaxed; this.poseW = 0; this.cur = mixHand(HANDS.relaxed, HANDS.relaxed, 0); this.speed = 10; this.key = null; this.bend = null; this.gl = 0; this.gd = .26; this.mp = new THREE.Vector3(); this.mq = new Float32Array(4); this.mo = [0, 0, 0]; this.gp = new THREE.Vector3(); this.gq = new Float32Array(4); this.go = [0, 0, 0]; }
 }
 
 export class Animator {
@@ -155,10 +155,13 @@ export class Animator {
   /**
    * Ask a hand to be somewhere. pos/quat describe the grip point in WORLD space (quat = grip frame, see solveGrip),
    * off = where that point sits in the hand (grip frame, metres from the middle knuckle).
+   * key = what is being held: when it changes, the hand travels over there instead of jumping.
    */
-  reach(s, pos, q, { off = [0, .02, -.01], pose, speed = 12, pole = null, w = 1, local = false } = {}) { const g = this.hands[s]; g.tw = w; g.pos.copy(pos); g.q[0] = q.x; g.q[1] = q.y; g.q[2] = q.z; g.q[3] = q.w; g.off = off; g.speed = speed; g.pole = pole; g.isLocal = local; if (pose) { g.pose = pose; g.poseW = 1; } }
-  release(s, speed = 8) { const g = this.hands[s]; g.tw = 0; g.speed = speed; g.pose = HANDS.relaxed; g.poseW = 0; }
+  reach(s, pos, q, { off = [0, .02, -.01], pose, speed = 12, pole = null, w = 1, local = false, key = null, glide = .26, arc = 0, bend = null } = {}) { const g = this.hands[s]; g.bend = bend; if (key && g.key && g.key !== key && g.w > .3) { g.gl = 1; g.gd = glide; g.arc = arc; g.gp.copy(g.mp); g.gq.set(g.mq); for (let i = 0; i < 3; i++) g.go[i] = g.mo[i]; } g.key = key; g.tw = w; g.pos.copy(pos); g.q[0] = q.x; g.q[1] = q.y; g.q[2] = q.z; g.q[3] = q.w; g.off = off; g.speed = speed; g.pole = pole; g.isLocal = local; if (pose) { g.pose = pose; g.poseW = 1; } }
+  release(s, speed = 8) { const g = this.hands[s]; g.tw = 0; g.key = null; g.gl = 0; g.speed = speed; g.pose = HANDS.relaxed; g.poseW = 0; }
   pose(s, pose, w = 1) { const g = this.hands[s]; g.pose = pose; g.poseW = w; }
+  /** where the wrist has to be (model space) so that the hand holds world point pos with grip frame q */
+  wrist(s, pos, q, off, pose, out) { const H = this.def.hand[s], m = H.mcp; q5.copy(this.h.group.quaternion).invert(); q6.copy(q).premultiply(q5); this.local(pos, out); v5.set((off[0]) * (s === 'L' ? 1 : -1), off[1] + (pose?.lift || 0), off[2]).applyQuaternion(q6); out.sub(v5); q5.set(-H.q[0], -H.q[1], -H.q[2], H.q[3]).premultiply(q6); return out.sub(v5.set(m.x, m.y, m.z).applyQuaternion(q5)); }
   doHands(dt) {
     const { rig, def } = this, G = this.h.group;
     for (const s of 'LR') {
@@ -166,13 +169,14 @@ export class Animator {
       if (g.w > .004) {
         const a = this.i('arm' + s), f = this.i('fore' + s), h = this.i('hand' + s), c = this.i('clav' + s);
         if (g.isLocal) { v1.copy(g.pos); Q.set(g.q, 0); } else { this.local(g.pos, v1); q5.copy(G.quaternion).invert(); q6.set(g.q[0], g.q[1], g.q[2], g.q[3]).premultiply(q5); Q[0] = q6.x; Q[1] = q6.y; Q[2] = q6.z; Q[3] = q6.w; }
+        const O = g.mo, lf = g.pose?.lift || 0; O[0] = g.off[0]; O[1] = g.off[1] + lf; O[2] = g.off[2]; if (g.gl > 0) { g.gl = Math.max(0, g.gl - dt / g.gd); const k = ease(g.gl); v1.lerp(g.gp, k); qNlerp(Q, 0, Q, 0, g.gq, 0, k); for (let i = 0; i < 3; i++) O[i] += (g.go[i] - O[i]) * k; O[1] += 4 * k * (1 - k) * (g.arc || 0); } g.mp.copy(v1); for (let i = 0; i < 4; i++) g.mq[i] = Q[i];
         // bone rotation that brings the hand's own grip frame onto the wanted one
         Q[4] = -H.q[0]; Q[5] = -H.q[1]; Q[6] = -H.q[2]; Q[7] = H.q[3]; qMul(Q, 8, Q, 0, Q, 4);
         // wrist = grip point - R * (knuckle offset + point inside the grip frame)
-        const m = H.mcp; qRot(V, 0, Q, 8, m.x, m.y, m.z); const ox = g.off[0] * (s === 'L' ? 1 : -1); qRot(V, 3, Q, 0, ox, g.off[1] + (g.pose?.lift || 0), g.off[2]); const x = v1.x - V[0] - V[3], y = v1.y - V[1] - V[4], z = v1.z - V[2] - V[5];
+        const m = H.mcp; qRot(V, 0, Q, 8, m.x, m.y, m.z); const ox = O[0] * (s === 'L' ? 1 : -1); qRot(V, 3, Q, 0, ox, O[1], O[2]); const x = v1.x - V[0] - V[3], y = v1.y - V[1] - V[4], z = v1.z - V[2] - V[5];
         // the shoulder girdle helps with far reaches
         const W = rig.wp, dx = x - W[a * 3], dy = y - W[a * 3 + 1], dz = z - W[a * 3 + 2], L = def.len[a] + def.len[f], D = Math.hypot(dx, dy, dz); if (D > L * .9) { const k = clamp((D / L - .9) * 1.6, 0, .32) * g.w; const cx = W[a * 3] - W[c * 3], cy = W[a * 3 + 1] - W[c * 3 + 1], cz = W[a * 3 + 2] - W[c * 3 + 2], cl = Math.hypot(cx, cy, cz); qFromTo(Q, 16, cx / cl, cy / cl, cz / cl, ...norm(cx / cl + dx / D * k, cy / cl + dy / D * k, cz / cl + dz / D * k)); rig.turn(c, Q, 16); }
-        let px, py, pz; const sg = s === 'L' ? 1 : -1; if (g.pole) { this.local(g.pole, v2); px = v2.x; py = v2.y; pz = v2.z; } else { px = W[a * 3] + sg * .28; py = W[a * 3 + 1] - .55; pz = W[a * 3 + 2] - .12; }
+        let px, py, pz; const sg = s === 'L' ? 1 : -1; if (g.pole) { this.local(g.pole, v2); px = v2.x; py = v2.y; pz = v2.z; } else { const B = g.bend; px = W[a * 3] + sg * (B ? B[0] : .28); py = W[a * 3 + 1] + (B ? B[1] : -.55); pz = W[a * 3 + 2] + (B ? B[2] : -.12); }
         if (g.w < .6) { px = undefined; } Q.set(rig.wq.subarray(h * 4, h * 4 + 4), 20); rig.ik(a, f, h, x, y, z, g.w, px, py, pz); qNlerp(Q, 24, Q, 20, Q, 8, g.w); rig.setWorld(h, Q, 24);
       }
       // fingers glide between poses; idle hands never freeze

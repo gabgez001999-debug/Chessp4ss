@@ -1,6 +1,6 @@
 // Keyboard, mouse, gamepad and touch, folded into one set of values.
 import { clamp } from '../core/m.js';
-const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', AltLeft: 'walk', Space: 'jump', KeyF: 'enter', KeyE: 'enter', Enter: 'ok', KeyR: 'reload', KeyQ: 'fire', KeyH: 'horn', KeyT: 'radio', KeyV: 'cam', KeyM: 'map', KeyC: 'back', KeyX: 'dive', KeyL: 'lights', Escape: 'pause', KeyP: 'pause', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', Digit4: 'w3', Digit5: 'w4', Tab: 'next', KeyG: 'next' };
+const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', AltLeft: 'walk', Space: 'jump', KeyF: 'enter', KeyE: 'enter', Enter: 'ok', KeyR: 'reload', KeyQ: 'fire', KeyH: 'horn', KeyT: 'radio', KeyV: 'cam', KeyM: 'map', KeyC: 'back', KeyX: 'dive', KeyL: 'lights', Escape: 'pause', KeyP: 'pause', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', Digit4: 'w3', Digit5: 'w4', Tab: 'next', KeyG: 'next', KeyK: 'rec', KeyN: 'phone' };
 const PAD = { 0: 'jump', 1: 'fire', 2: 'reload', 3: 'enter', 4: 'next', 5: 'hand', 8: 'cam', 9: 'pause', 10: 'sprint', 11: 'back', 12: 'map', 13: 'lights', 14: 'radio', 15: 'horn' };
 export class Input {
   constructor(el, g) {

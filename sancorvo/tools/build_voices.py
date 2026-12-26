@@ -1,4 +1,4 @@
-"""Speech: python build_voices.py make <part> <parts> <workdir>   then   python build_voices.py pack <workdir>
+"""Speech: python build_voices.py make <part> <parts> <workdir>   then   python build_voices.py pack <workdir> [one part of the script]
 Synthesises every line, gives shouts their edge, finds the mouth shapes with espeak-ng phoneme times mapped onto the real recording (DTW)."""
 import sys, os, json, ctypes, subprocess, re, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -88,12 +88,12 @@ def make(part, parts, wd):
         e = np.sqrt(np.convolve(x ** 2, np.ones(1764) / 1764, 'same')); act = np.sqrt((x[e > e.max() * .12] ** 2).mean()); tgt = .175 if shout else .10 if 'w' in how else .125; k = tgt / act; x = x * k; gr = 1 / np.maximum(1, np.convolve(np.maximum(np.abs(x) / .82, 1), np.ones(220) / 220, 'same')); x = np.clip(x * gr, -.97, .97); f = np.ones(len(x)); f[:200] = np.linspace(0, 1, 200); f[-1200:] = np.linspace(1, 0, 1200); x = (x * f).astype(np.float32)
         sf.write(f'{wd}/{id}.wav', x, SR); lip = lips(x, es, re.sub(r'\.\.\.', ',', text), how); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', f'{wd}/{id}.wav', '-ac', '1', '-ar', '44100', '-codec:a', 'libmp3lame', '-b:a', '64k', f'{wd}/{id}.mp3'], check=True)
         json.dump(dict(g=g, who=who, text=text, mood=mood, how=how, dur=round(len(x) / SR, 3), lip=(lip * 255).astype(int).tolist()), open(f'{wd}/{id}.json', 'w')); print(id, round(len(x) / SR, 2), flush=True)
-def pack(wd):
+def pack(wd, only=None):
     from mhlib import Pack
     out = os.path.dirname(os.path.abspath(__file__)) + '/../assets/voice/'; os.makedirs(out, exist_ok=True); tot = 0
-    for g in L:
+    for g in ([only] if only else L):
         pk = Pack(); pk.h['fps'] = FPS; pk.h['names'] = VIS[:6]; pk.h['lines'] = {}
         for id, who, text, mood, how in L[g]: q = json.load(open(f'{wd}/{id}.json')); tot += q['dur']; hero = who in ('milo', 'zoe', 'kane'); pk.h['lines'][id] = dict(who=who, t=text, m=mood, h=how, d=q['dur'], a=pk.arr(np.frombuffer(open(f'{wd}/{id}.mp3', 'rb').read(), np.uint8)), **({'l': pk.arr(np.array(q['lip'], np.uint8).reshape(-1)), 'n': len(q['lip'])} if hero else {}))
         pk.write(out + g + '.bin'); print(g, len(L[g]), os.path.getsize(out + g + '.bin') // 1024, 'KB')
     print('seconds', round(tot))
-if __name__ == '__main__': make(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]) if sys.argv[1] == 'make' else pack(sys.argv[2])
+if __name__ == '__main__': make(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]) if sys.argv[1] == 'make' else pack(*sys.argv[2:4])

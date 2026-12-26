@@ -261,11 +261,13 @@ class Car:
             if (n_ * m.N[m.F].mean(1)).sum() < 0: m.F = m.F[:, ::-1]
 
     def interior(self):
-        s = self.s; W = s['W'] / 2; fl = float(self.bt(0)) + .06; g = s['gh']; zf, zr = g['zf0'] - .05, (g['zr0'] + .15 if not s.get('sport') else -1.0); belt = min(p[1] for p in s['win'][0]); xi = W - .16
+        self.bars = []; s = self.s; W = s['W'] / 2; fl = float(self.bt(0)) + .06; g = s['gh']; zf, zr = max(g['zf0'] - .05, s['dash'] + .29), (g['zr0'] + .15 if not s.get('sport') else -1.0); belt = min(p[1] for p in s['win'][0]); xi = W - .16
         self.add(box((xi / 2, fl, (zf + zr) / 2), (xi / 2, .02, (zf - zr) / 2)), CABIN); self.add(box((.0, fl + .13, (zf + zr) / 2 + .1), (.11, .13, (zf - zr) / 2 - .3), .03), CABIN)
         for i, d in enumerate(s['doors']):          # door cards move with the doors
             z = [p[0] for p in d if p[1] < belt + .05]; a, b = min(z) + .05, max(z) - .05; part = DFL if i == 0 else DRL; q = np.linspace(a, b, 8); G = np.array([[(self.side_x(c, .55) - .075 - (.05 if .45 < y < .62 else 0) * 1.0, y, c) for y in (fl + .06, .44, .47, .60, .63, min(belt, float(self.sh(c))) - .035)] + [(float(self.xs(c)) - .055, min(belt, float(self.sh(c))) - .022, c)] for c in q]); m = grid(G); self.add(smooth_normals(m if m.N[:, 0].mean() < 0 else flip(m), 45), CABIN, part)
-        dz, dy = s['dash'], belt - .02; prof = [(dz + .30, dy + .015), (dz + .12, dy + .035), (dz + .0, dy + .022), (dz - .035, dy - .02), (dz - .02, dy - .11), (dz + .03, dy - .19), (dz + .02, dy - .30), (dz + .16, fl + .1)]; xx = np.linspace(0, xi, 9); G = np.array([[(x, y - .03 * (x / xi) ** 4, z - .05 * (x / xi) ** 2 * 0) for z, y in prof] for x in xx]); m = grid(G); self.add(smooth_normals(m if m.N[:, 1].mean() > 0 else flip(m), 40), CABIN)
+            if i < len(s['seats']):                 # the pull bar a hand closes the door with
+                zb = s['seats'][i] + (.36 if i == 0 else .26); y0, y1 = max(.65, belt - .27), belt - .055; xc = self.side_x(zb, .55) - .075; xb = xc - .043; self.bars.append((xb, y0, y1, zb)); self.add(tube([(xc + .006, y0 - .010, zb), (xb + .006, y0 - .004, zb), (xb, y0 + .012, zb), (xb, (y0 + y1) / 2, zb), (xb, y1 - .012, zb), (xb + .006, y1 + .004, zb), (xc + .006, y1 + .010, zb)], [.013, .0115, .011, .011, .011, .0115, .013], 10), TRIM, part)
+        dz, dy = s['dash'], belt - .02; cl = min(dy - .262, fl + .50); prof = [(dz + .30, dy + .015), (dz + .12, dy + .035), (dz + .0, dy + .022), (dz - .035, dy - .02), (dz - .02, dy - .11), (dz + .03, dy - .19), (dz + .045, cl + .03), (dz + .10, cl), (dz + .37, cl - .01), (dz + .42, fl + .22), (dz + .285, fl + .01)]; xx = np.linspace(0, xi, 9); G = np.array([[(x, y - .03 * (x / xi) ** 4 * (i < 6), z) for i, (z, y) in enumerate(prof)] for x in xx]); m = grid(G); self.add(smooth_normals(m if m.N[m.P[:, 1] > dy, 1].mean() > 0 else flip(m), 40), CABIN)   # under the panel: room for shins, then the board the shoes rest on
         zb = (min(s['seats']) - .46); zz = np.linspace(zb, g['zr0'] + .02, 7) if zb > g['zr0'] + .1 else None      # parcel shelf and bulkhead hide the boot
         if zz is not None and not s.get('bed'): G = np.array([[(x * (self.side_x(max(z, -s['L'] / 2 + .3), belt - .05) - .05), belt - .05 + .05 * (i / 6), z) for x in np.linspace(0, 1, 5)] for i, z in enumerate(zz)]); m = grid(G); self.add(m if m.N[:, 1].mean() > 0 else flip(m), CABIN)
         xb = np.linspace(0, self.side_x(max(zb, -s['L'] / 2 + .4), .6) - .05, 4); G = np.array([[(x, y, zb) for y in (fl, belt - .05)] for x in xb]); m = grid(G); self.add(m, CABIN)
@@ -273,7 +275,7 @@ class Car:
         self.seat_rows = []
         for i, z in enumerate(s['seats']):
             y = fl + s.get('hp', .20); x = W * .42; self.seat(x, y, z, s.get('sport')); self.seat_rows.append((x, y + .115, z))
-        self.wheel_pos = (W * .42, dy - .055, dz - .175); self.wheel_tilt = .42
+        self.wheel_pos = (W * .42, dy - .030, dz - .175); self.wheel_tilt = .42
 
     def seat(self, x, y, z, sport):
         def cushion(L, W, prof, bol, R, t):
@@ -331,7 +333,7 @@ def pack(pk, ms, ao, name):
 
 def main(name):
     c = Car(name, CARS[name]).build(); s = c.s; sw = c.sw; body = [m for m in c.parts if m.mat < 100 and len(m.F)]; glass = [m for m in c.parts if m.mat >= 100 and len(m.F)]; aoB = occlusion(body + glass, 0); pk = mh.Pack(); pk.h = dict(raw={}); lo = np.min([m.P.min(0) for m in body], 0); hi = np.max([m.P.max(0) for m in body], 0)
-    pk.h.update(name=name, hp=s.get('hp', .20), dim=[s['W'], s['H'], s['L']], lo=lo.tolist(), hi=hi.tolist(), axle=[s['fa'], s['ra']], r=s['r'], tw=s['tw'], track=s['W'] / 2 - s['tw'] / 2 - .018, hinge={str(k): v for k, v in c.hinge.items()}, seats=c.seat_rows, wheel=c.wheel_pos, tilt=c.wheel_tilt, swr=.180 if not s.get('sport') else .172, shifter=c.shifter, belt=min(p[1] for p in s['win'][0]), doors=len(s['doors']), glass=dict(ws=s['ws'], gh=s['gh']), head=s['head'][0], tail=s['tail_l'][0], shoulder=s['shoulder'], bed=s.get('bed'))
+    pk.h.update(name=name, hp=s.get('hp', .20), dim=[s['W'], s['H'], s['L']], lo=lo.tolist(), hi=hi.tolist(), axle=[s['fa'], s['ra']], r=s['r'], tw=s['tw'], track=s['W'] / 2 - s['tw'] / 2 - .018, hinge={str(k): v for k, v in c.hinge.items()}, seats=c.seat_rows, wheel=c.wheel_pos, tilt=c.wheel_tilt, swr=.180 if not s.get('sport') else .172, shifter=c.shifter, belt=min(p[1] for p in s['win'][0]), doors=len(s['doors']), bars=c.bars, door_poly=s['doors'], glass=dict(ws=s['ws'], gh=s['gh']), head=s['head'][0], tail=s['tail_l'][0], shoulder=s['shoulder'], bed=s.get('bed'))
     n = [pack(pk, body, aoB[:len(body)], 'body'), pack(pk, glass, aoB[len(body):], 'glass'), pack(pk, c.wheel, occlusion(c.wheel, 0) if False else [np.clip(.35 + .65 * (np.abs(m.P[:, 0]) > s['tw'] * .3) + 0 * m.P[:, 1], 0, 1) for m in c.wheel], 'wheel'), pack(pk, sw, [np.ones(len(m.P)) for m in sw], 'steer')]
     pk.write(OUT + name + '.raw'); print(name, 'tris body/glass/wheel/steer', n)
 

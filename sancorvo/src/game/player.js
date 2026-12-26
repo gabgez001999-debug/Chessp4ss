@@ -6,6 +6,7 @@ import { Weapon, GUNS } from './weapons.js';
 import { ground, warp, AU, SV, ladders } from '../world/layout.js';
 import { wave } from '../render/wave.js';
 import { STATIONS } from '../audio/audio.js';
+import { cover } from '../cam/lens.js';
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), W = {};
 export const ORDER = ['fist', 'pistol', 'smg', 'shotgun', 'rocket'];
 export class Control {
@@ -19,7 +20,7 @@ export class Control {
   update(dt, s) {
     { const L = this.lift, k = L?.k; if (L && (L.T += s) > .55) { if (L.T > 3 || k.dead || k.up.y > .6) this.lift = null; else { const J = k.s.m * 15.5 * L.s * s; k.b.applyTorqueImpulse({ x: k.fwd.x * J, y: k.fwd.y * J, z: k.fwd.z * J }, true); } } }
     const g = this.g, I = g.input, p = g.player; if (!p) return; const w = p.want; if (g.cine?.on || this.lock || !I) { return; } if (p.dead) { w.speed = 0; this.deadT = (this.deadT || 0) + dt; if (this.deadT > 4.2 && !this.back) { this.back = true; g.hud?.fade(1, .8, () => this.respawn()); } return; }
-    if (I.hit.cam) { this.camMode = (this.camMode + 1) % 3; } if (p.inCar && p.state === 'seat') this.drive(dt, s); else this.foot(dt, s);
+    if (I.hit.cam) { this.camMode = (this.camMode + 1) % (p.inCar ? 4 : 3); if (p.inCar && this.camMode === 3) g.hud?.tip('Dashcam. {rec} nimmt auf.', 3); } if (I.hit.rec) g.dash?.toggle(); if (I.hit.dashv && p.inCar) this.camMode = this.camMode === 3 ? 0 : 3; if (p.inCar && p.state === 'seat') this.drive(dt, s); else this.foot(dt, s);
   }
   foot(dt, s) {
     const g = this.g, I = g.input, p = g.player, w = p.want, h = this.wp, gun = h && !h.d.melee; this.yaw = wrap(this.yaw - I.lx * (this.zoom > .5 ? .6 : 1)); this.pitch = clamp(this.pitch + I.ly * (this.zoom > .5 ? .6 : 1), -.75, 1.15); const m = Math.hypot(I.mx, I.my), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); w.x = fx * I.my - fz * I.mx; w.z = fz * I.my + fx * I.mx;
@@ -52,7 +53,7 @@ export class Control {
     const g = this.g, I = g.input, p = g.player, k = p.inCar; g.dry = true; if (p.ent || !k) return; if (I.lx || I.ly) { this.off = wrap(this.off - I.lx); this.offP = clamp(this.offP + I.ly, -.35, .8); this.lookT = 1.3; } const back = I.b.back; if (k.driver === p) {
       const sp = k.speed, tgt = -I.st; if (I.analog) this.steer = damp(this.steer, tgt * Math.abs(tgt) ** .35, 14, dt); else { const r = tgt === 0 ? 6 : Math.sign(tgt) !== Math.sign(this.steer) ? 8 : lerp(4.4, 2.6, clamp(sp / 40)); this.steer += clamp(tgt - this.steer, -r * dt, r * dt); } k.steer = this.steer; k.throttle = I.thr; k.brake = I.brk; k.hand = I.b.hand && !(I.mode === 'pad' && !I.b.brakeh) ? 1 : 0; if (I.b.horn && !k.siren0) k.horn = .12; if (I.hit.horn && k.name === 'police') { k.siren = !k.siren; k.siren0 = 1; } if (I.hit.lights) k.lights = !k.lights;
       if (k.up.y < .25 && k.speed < 2.5) { this.flip += dt; if (this.flip > 2.6) { this.flip = 0; k.reset(k.p.x, ground(k.p.x, k.p.z, k.p.y + 1) + 1.1, k.p.z, Math.atan2(k.fwd.x, k.fwd.z)); } } else this.flip = 0; }
-    if (I.hit.radio) this.radio(1); if (I.hit.next || I.hit.prev) this.radio(I.hit.prev ? -1 : 1); if (I.hit.enter && !g.missions?.holdCar?.(k)) { p.leave(); this.steer = 0; this.yaw = Math.atan2(k.fwd.x, k.fwd.z); } this.rear = back;
+    if (I.hit.reload) g.dash?.toggle(); if (I.hit.radio) this.radio(1); if (I.hit.next || I.hit.prev) this.radio(I.hit.prev ? -1 : 1); if (I.hit.enter && !g.missions?.holdCar?.(k)) { p.leave(); this.steer = 0; this.yaw = Math.atan2(k.fwd.x, k.fwd.z); } this.rear = back;
   }
   radio(d) { const A = this.g.audio, n = STATIONS.length, i = ((A.st + 1 + d + n + 1) % (n + 1)) - 1; A.radio(i); this.g.stats.radio = i; this.g.hud?.station(i < 0 ? null : STATIONS[i]); }
   // ---------------------------------------------------------------- camera
@@ -70,6 +71,7 @@ export class Control {
   carCam(dt, k, tall) {
     const g = this.g, cam = g.cam, fx = g.pipe.fx, sp = k.speed, hv = Math.hypot(k.v.x, k.v.z), cy = Math.atan2(k.fwd.x, k.fwd.z); this.lookT = Math.max(0, this.lookT - dt); if (!this.lookT && sp > 3) { this.off = damp(this.off, 0, 3.2, dt); this.offP = damp(this.offP, 0, 3, dt); } let want = cy; if (hv > 4 && k.vf > 1) want = wrap(cy + clamp(wrap(Math.atan2(k.v.x, k.v.z) - cy), -.9, .9) * .55); if (this.wasCar !== k) { this.wasCar = k; this.cyaw = this.yaw; this.piv.set(k.p.x, k.p.y + 1, k.p.z); } if (k.air < .5) this.cyaw = dampAngle(this.cyaw, want, lerp(2.6, 6.5, clamp(sp / 22)), dt); const yaw = this.cyaw + this.off + (this.rear ? Math.PI : 0); this.yaw = wrap(yaw);
     const h = k.h, big = h.dim[1] / 1.45, acc = this.acc = damp(this.acc || 0, clamp((sp - (this.sp0 ?? sp)) / Math.max(dt, .005) / 9, -1, 1), 5, dt); this.sp0 = sp; const D = (h.dim[2] * .5 + lerp(2.9, 4.1, tall) + clamp(sp / 55) * .9 + acc * .55) * (this.camMode === 1 ? 1.35 : 1), H = (h.dim[1] * .92 + .42 * big + tall * .35), pt = .10 + this.offP + tall * .03; this.piv.x = k.p.x; this.piv.z = k.p.z; this.piv.y = damp(this.piv.y, k.p.y + H * .72, 11, dt); if (Math.abs(this.piv.y - k.p.y) > 5) this.piv.y = k.p.y + H;
+    if (this.camMode === 3 && !this.rear && g.dash?.car === k) { g.dash.view = true; g.dash.aim(k, cam); g.fov = Math.atan(cover(cam.aspect)[1]) * 2 / .0174533; g.player.human.group.visible = true; this.piv.y = k.p.y + 1; return; }
     if (this.camMode === 2 && !this.rear) { const q = k.toWorld(0, h.belt + .28, h.axle[0] - .35, W); cam.position.set(q.x, q.y, q.z); cam.up.set(k.up.x, k.up.y, k.up.z).lerp(c.set(0, 1, 0), .4).normalize(); const l = this.off; cam.lookAt(q.x + Math.sin(cy + l) * 10, q.y + k.fwd.y * 10 - this.offP * 6, q.z + Math.cos(cy + l) * 10); cam.up.set(0, 1, 0); }
     else { const cp = Math.cos(pt), dx = Math.sin(yaw) * cp, dy = -Math.sin(pt), dz = Math.cos(yaw) * cp, P = this.piv, oy = P.y + H * .32; const hit = g.phys.ball(P.x, oy, P.z, -dx * D, -dy * D + .15, -dz * D, .25, mask(ALL, G.WORLD)); const L = hit ? Math.max(1.6, hit.t * D - .05) : D; this.dist = L < this.dist ? damp(this.dist, L, 25, dt) : damp(this.dist, L, 4, dt); cam.position.set(P.x - dx * this.dist, oy - dy * this.dist + .1, P.z - dz * this.dist); this.clear(cam, g.player); cam.up.set(0, 1, 0); cam.lookAt(P.x + dx * 5, oy + dy * 5 + .12, P.z + dz * 5); cam.rotateZ(clamp(-(k.steerA || 0) * clamp(sp / 30) * .035, -.02, .02)); }
     const v = clamp((sp - 8) / 45); g.fov = lerp(55, 66, tall) + v * 17; fx.radial = damp(fx.radial, clamp((sp - 24) / 40) * .055, 4, dt); fx.blur = damp(fx.blur, lerp(.35, .8, v), 5, dt); if (sp > 30) g.trauma = Math.max(g.trauma, clamp((sp - 30) / 60) * .16); g.player.human.group.visible = true;

@@ -30,7 +30,8 @@ P.barrel = k => { k.mat(M, 0xb8281c); k.lathe([[.28, 0], [.29, .02], [.29, .28],
 P.pallet = k => { k.mat(LAY.planks, 0xffffff); for (let i = 0; i < 6; i++) k.box(0, .11, -.5 + i * .2, 1.2, .025, .14, 'fblrtd'); for (const x of [-.52, 0, .52]) k.box(x, 0, 0, .1, .11, 1.12, 'fblrtd'); };
 const FAR = { lamp: 420, signal: 420, globe: 320, mast: 700, parasol: 260, bench: 170, planter: 170, barrier: 200 };
 
-const mtx = new THREE.Matrix4(), qt = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), eu = new THREE.Euler(), fr = new THREE.Frustum(), sp = new THREE.Sphere(), Y = new THREE.Vector3(0, 1, 0);
+const mtx = new THREE.Matrix4(), qt = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), eu = new THREE.Euler(), fr = new THREE.Frustum(), fr2 = new THREE.Frustum(), sp = new THREE.Sphere(), Y = new THREE.Vector3(0, 1, 0);
+let two = null;   // a second eye, when the dashcam films along
 class Batch {
   constructor(type, items, geos, mat, o) {
     this.type = type; this.items = items; this.o = o; this.max = Math.min(items.length + 48, 512); this.levels = geos.map((g, i) => { const G = new THREE.InstancedBufferGeometry(); for (const k in g.attributes) G.setAttribute(k, g.attributes[k]); G.setIndex(g.index); G.boundingSphere = g.boundingSphere; const a = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); G.setAttribute('inst', a); const m = new THREE.InstancedMesh(G, mat, this.max); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = o.cast ?? true; m.receiveShadow = true; m.count = m.nNear = m.nMid = m.nAll = 0; if (o.depth) m.customDepthMaterial = o.depth; m.name = type; return m; });
@@ -39,7 +40,7 @@ class Batch {
   fix(it) { it.m = new THREE.Matrix4().compose(ps.set(it.x, it.y, it.z), qt.setFromAxisAngle(Y, it.ry), sc.setScalar(it.s)); }
   update(cam) {
     const Q = this.Q ??= this.levels.map(() => [[], [], []]), n = this.levels.map(() => 0), tall = this.rad > 2.5 ? 75 ** 2 : 48 ** 2, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, F2 = this.o.far ** 2, M2 = (this.o.mid || 1e9) ** 2;
-    for (const it of this.items) { if (it.gone) continue; const e = it.m.elements, x = e[12], y = e[13], z = e[14], d = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2; if (d > F2) continue; const near = d < 900; if (!near) { sp.center.set(x, y + this.cy, z); sp.radius = this.rad * it.s + (d < 12000 ? 9 : 1); if (!fr.intersectsSphere(sp)) continue; } Q[d > M2 && this.levels.length > 1 ? 1 : 0][d < tall ? 0 : d < 22500 ? 1 : 2].push(it); }
+    for (const it of this.items) { if (it.gone) continue; const e = it.m.elements, x = e[12], y = e[13], z = e[14], d = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2; if (d > F2) continue; const near = d < 900; if (!near) { sp.center.set(x, y + this.cy, z); sp.radius = this.rad * it.s + (d < 12000 ? 9 : 1); if (!fr.intersectsSphere(sp) && !(two && fr2.intersectsSphere(sp))) continue; } Q[d > M2 && this.levels.length > 1 ? 1 : 0][d < tall ? 0 : d < 22500 ? 1 : 2].push(it); }
     this.levels.forEach((m, l) => { const A = m.instanceMatrix.array, a = m.geometry.attributes.inst.array; Q[l].forEach((L, j) => { for (const it of L) { const i = n[l]; if (i >= this.max) break; A.set(it.m.elements, i * 16); a[i * 4] = it.k || 0; a[i * 4 + 1] = it.x; n[l]++; } L.length = 0; if (j === 0) m.nNear = n[l]; else if (j === 1) m.nMid = n[l]; }); m.nAll = n[l]; });
     this.levels.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; if (n[i]) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n[i] * 16); m.instanceMatrix.needsUpdate = true; const a = m.geometry.attributes.inst; a.clearUpdateRanges(); a.addUpdateRange(0, n[i] * 4); a.needsUpdate = true; } });
   }
@@ -52,7 +53,7 @@ export class Props {
     this.last = new THREE.Matrix4(); this.n = 0; this.dirty = true;
   }
   add(type, x, y, z, ry = 0, s = 1) { const it = { x, y, z, ry, s, k: 0, type }; const b = this.batches[type]; b.fix(it); b.items.push(it); this.dirty = true; return it; }
-  update(cam, force) { if (!force && !this.dirty && this.n++ % 5) return; mtx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (!force && !this.dirty) { let d = 0; for (let i = 0; i < 16; i++) d += Math.abs(mtx.elements[i] - this.last.elements[i]); if (d < .02) return; } this.last.copy(mtx); fr.setFromProjectionMatrix(mtx); for (const t in this.batches) this.batches[t].update(cam); this.dirty = false; }
+  update(cam, force, eye) { if (!force && !this.dirty && this.n++ % 5) return; two = eye || null; if (two) fr2.setFromProjectionMatrix(mtx.multiplyMatrices(two.projectionMatrix, two.matrixWorldInverse)); mtx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (!force && !this.dirty) { let d = 0; for (let i = 0; i < 16; i++) d += Math.abs(mtx.elements[i] - this.last.elements[i]); if (d < .02) return; } this.last.copy(mtx); fr.setFromProjectionMatrix(mtx); for (const t in this.batches) this.batches[t].update(cam); this.dirty = false; }
 }
 /** same cycle as the shader: 'g' | 'y' | 'r' */
 export const signal = (k, t) => { const c = (t + k * 12) % 24; return c < 10 ? 'g' : c < 12 ? 'y' : 'r'; };

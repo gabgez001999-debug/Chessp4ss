@@ -10,6 +10,8 @@ export class Pass {
   constructor(frag, uniforms = {}, o = {}) { this.u = uniforms; this.m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: 'precision highp float; in vec2 vUv; layout(location=0) out vec4 O;\n' + frag, uniforms, depthTest: false, depthWrite: false, ...o }); this.q = new THREE.Mesh(tri, this.m); this.q.frustumCulled = false; this.s = new THREE.Scene(); this.s.add(this.q); }
   draw(r, target = null) { r.setRenderTarget(target); r.render(this.s, cam0); }
 }
+export const AGX = `vec3 agx(vec3 v){ const mat3 A = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104); const mat3 B = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116);
+        v = A * max(v, vec3(1e-10)); v = clamp((log2(v) + 12.47393) / (4.026069 + 12.47393), 0., 1.); vec3 x2 = v * v, x4 = x2 * x2; v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + .4298 * x2 + .1191 * v - .00232; float l = dot(v, vec3(.2126, .7152, .0722)); v = pow(max(v, 0.), vec3(1.28)) * 1.10; v = l + 1.22 * (v - l); return max(B * v, 0.); }`;
 export const DEPTH_GLSL = `uniform sampler2D tDepth; uniform vec4 uZ; uniform mat4 uIP;
 float viewZ(vec2 uv){ float d = texture(tDepth, uv).r; return uZ.x * uZ.y / (uZ.y - d * (uZ.y - uZ.x)); }
 vec3 viewPos(vec2 uv, float z){ vec4 p = uIP * vec4(uv * 2. - 1., .5, 1.); vec3 v = p.xyz / p.w; return v * (z / -v.z); }`;
@@ -35,8 +37,7 @@ export class Pipeline {
     this.dofS = new Pass(`uniform sampler2D t; uniform vec2 px; void main(){ vec4 s = vec4(0.); float w = 0., a = 0.; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec4 d = texture(t, vUv + vec2(x, y) * px); float k = .04 + d.a; s.rgb += d.rgb * k; w += k; a += d.a; } O = vec4(s.rgb / w, a / 9.); }`, { t: T(), px: { value: new THREE.Vector2() } });
     this.final = new Pass(`uniform sampler2D t, tBloom, tDof, tDirt; ${DEPTH_GLSL} uniform mat4 uRe; uniform vec2 px; uniform float time, exposure, bloom, dofOn, blur, radial, ca, vig, grain, sat, contrast, fade, flash, wet, under, hurt, bars, aspect, slow; uniform vec3 tint, lift; uniform vec4 shock; uniform vec4 sunS;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      vec3 agx(vec3 v){ const mat3 A = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104); const mat3 B = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116);
-        v = A * max(v, vec3(1e-10)); v = clamp((log2(v) + 12.47393) / (4.026069 + 12.47393), 0., 1.); vec3 x2 = v * v, x4 = x2 * x2; v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + .4298 * x2 + .1191 * v - .00232; float l = dot(v, vec3(.2126, .7152, .0722)); v = pow(max(v, 0.), vec3(1.28)) * 1.10; v = l + 1.22 * (v - l); return max(B * v, 0.); }
+      ${AGX}
       vec3 S(vec2 uv){ vec3 c = texture(t, uv).rgb; if (dofOn > .5) { vec4 d = texture(tDof, uv); c = mix(c, d.rgb, d.a); } return c; }
       void main(){ vec2 uv = vUv, c = uv - .5; 
         if (under > 0.) uv += vec2(sin(uv.y * 14. + time * 1.7), cos(uv.x * 11. + time * 1.3)) * .0045 * under;
@@ -71,7 +72,7 @@ export class Pipeline {
   }
   /** keep the frame rate by trading pixels */
   adapt(dt, target = 1 / 58) { const a = this.auto; a.acc += dt; a.n++; if (a.acc < .7) return false; const ms = a.acc / a.n; a.acc = a.n = 0; const s = a.scale; if (ms > target * 1.22) a.scale = Math.max(.5, s * .9); else if (ms < target * 1.05 && s < 1) { a.up = (a.up || 0) + 1; if (a.up > 5) { a.scale = Math.min(1, s * 1.06); a.up = 0; } } else a.up = 0; return a.scale !== s; }
-  render(dt) {
+  render(dt, target = null) {
     const { r, scene, cam, A, B, D, fx, final } = this, u = final.u; D.uZ.value.set(cam.near, cam.far, 0, 0); D.uIP.value.copy(cam.projectionMatrixInverse);
     r.info.reset(); r.setRenderTarget(A); r.autoClear = true; r.render(scene, cam);
     let cur = A; const on = this.after.filter(a => a.visible());
@@ -80,10 +81,11 @@ export class Pipeline {
     // bloom pyramid
     let src = cur.texture, w = this.w, h = this.h; const M = this.mips; for (let i = 0; i < M.length; i++) { const p = this.down; p.u.t.value = src; p.u.px.value.set(1 / w, 1 / h); p.u.first.value = i ? 0 : 1; p.draw(r, M[i]); src = M[i].texture; w = M[i].width; h = M[i].height; }
     for (let i = M.length - 1; i > 0; i--) { const p = this.up; p.u.t.value = M[i].texture; p.u.px.value.set(1 / M[i].width, 1 / M[i].height); p.u.k.value = .95; p.draw(r, M[i - 1]); }
+    if (this.end) return this.end(this, cur.texture, target, dt);   // a different eye: the dashcam
     u.tBloom.value = M[0].texture; u.dofOn.value = fx.dofAmt > .004 ? 1 : 0; if (u.dofOn.value) { const q = this.dof.u; q.focus.value = fx.focus; q.amt.value = fx.dofAmt; q.px.value.set(1.35 / this.w, 1.35 / this.h).multiplyScalar(this.h / 720); this.dof.draw(r, this.dofT); this.dofS.u.t.value = this.dofT.texture; this.dofS.u.px.value.set(1 / this.dofT.width, 1 / this.dofT.height); this.dofS.draw(r, this.dofU); u.tDof.value = this.dofU.texture; }
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.first) { this.prevVP.copy(this.vp); this.first = false; } u.uRe.value.multiplyMatrices(this.prevVP, cam.matrixWorld); this.prevVP.copy(this.vp);
     for (const k of ['exposure', 'bloom', 'radial', 'ca', 'vig', 'grain', 'sat', 'contrast', 'fade', 'flash', 'wet', 'under', 'hurt', 'bars', 'slow']) u[k].value = fx[k]; u.blur.value = fx.blur * clamp(.0166 / Math.max(dt, .004), .3, 1.5); u.aspect.value = this.w / this.h; this.sunFlare?.(u.sunS.value);
-    final.draw(r, null);
+    final.draw(r, target);
   }
   /** camera jumped: do not smear between shots */
   cut() { this.first = true; }

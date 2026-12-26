@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.js';
 import { Vehicle } from '../phys/vehicle.js';
 import { loadCar, CarLook, PART } from './carmodel.js';
 import { clamp, lerp, damp, rnd } from '../core/m.js';
-import { G, mask, ALL, RP } from '../phys/phys.js';
+import { DOORS } from './door.js';
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), q = new THREE.Quaternion(), O = {};
 export const PAINTS = [0x8a1c1c, 0x1d4f8a, 0xd8dcdf, 0x1b1d20, 0x5f6a70, 0x2f5a3a, 0xc98a1a, 0xe9e4d8, 0x3a2f5a, 0x7a3b20, 0x3f8f9a, 0xb5b0a4];
 let nid = 1;
@@ -30,8 +30,7 @@ export class Car extends Vehicle {
     this.w.forEach((w, i) => { const G_ = k.wheels[i]; if (w.gone) { G_.visible = false; return; } G_.position.y = h.r + clamp(w.on ? w.comp - this.rest : -this.rest * .8, -.11, .16) - (w.flat ? .05 : 0); G_.rotation.y = w.ang; G_.rotation.z = (i % 2 ? 1 : -1) * this.toe[i] * 1.5; G_.spin.rotation.x = (i % 2 ? -1 : 1) * (w.spin % 6.28319); }); k.turnWheels();
     this.wheelRot = damp(this.wheelRot, clamp(-this.steerA * 2.4, -1.05, 1.05), 20, dt); k.sw.rotation.z = this.wheelRot; const night = g.night ?? 0, alive = (this.engine || this.glowT > 0 && (this.glowT > 2.2 || Math.sin(g.t * 31) + Math.sin(g.t * 17) > .2)) && !this.wrecked; if (this.engine) this.glowT = 16; else if (this.sub > .3) this.glowT -= dt; else this.glowT = 0; const on = alive && (this.lights || night > .35) && (this.seat[1] || this.driver) ? 1 : 0; const L = u.uLamp.value, br = (this.brake > .05 && this.gear > 0 || this.hand > .1) && this.driver ? 1 : 0; L.set(on * lerp(.5, 1, night), on * .5, br, this.gear < 0 && this.brake > .05 ? 1 : 0); const bl = (g.t * 1.5) % 1 < .5 ? 1 : 0; u.uTurn.value.set(this.turnSig > 0 || this.hazard ? bl : 0, this.turnSig < 0 || this.hazard ? bl : 0); u.uGauge.value.set(clamp(this.speed / 72), clamp(this.rpm / this.s.max)); u.uCabin.value = night * .5; u.uSignOn.value = night > .3 ? 1 : 0; if (this.siren) { const t = g.t * 3.2; u.uStrobe.value.set(Math.sin(t * 6.28) > .1 && t % 2 < 1 ? 1 : 0, Math.sin(t * 6.28) > .1 && t % 2 >= 1 ? 1 : 0, t); } else u.uStrobe.value.set(0, 0, 0); this.lampOn = on;
     k.wet.value = Math.max(g.rain || 0, damp(k.wet.value, this.sub > .1 ? 1 : 0, this.sub > .1 ? 6 : .05, dt));
-    // doors: moved by hands, or swinging on their own once the lock is gone
-    const ax = (this.v.x - (this.lv?.x ?? this.v.x)) / Math.max(dt, .005), az = (this.v.z - (this.lv?.z ?? this.v.z)) / Math.max(dt, .005); this.lv = { x: this.v.x, y: this.v.y, z: this.v.z }; const af = ax * this.fwd.x + az * this.fwd.z; for (let i = 1; i < 7; i++) { if (!h.hinge[i] || !k.hasPart(i)) continue; if (this.loose >> i & 1) { const sw = i < 5 ? -af * .05 : i === 5 ? clamp(this.vf * .05, 0, 2) - 3 * this.doors[i] : -2 * this.doors[i]; this.doorV[i] += (sw + (i < 5 ? (this.doorT[i] - this.doors[i]) * .6 : 0)) * dt * 5; this.doorV[i] *= .985; this.doors[i] = clamp(this.doors[i] + this.doorV[i] * dt, .04, 1); if (i === 5 && this.vf > 26 && this.doors[i] > .8) this.tear(5); } else this.doors[i] = damp(this.doors[i], this.doorT[i], this.doorT[i] > this.doors[i] ? 9 : 13, dt); if (Math.abs(this.doors[i] - k.open[i]) > .001) k.setOpen(i, this.doors[i]); }
+    this.turnDoors(dt);
     const cd = this.cd = cam ? Math.hypot(this.p.x - cam.position.x, this.p.y - cam.position.y, this.p.z - cam.position.z) : 0; this.fine = cd < 40; k.setLod(cd < (g.lodK ?? 1) * 17 ? 0 : cd < (g.lodK ?? 1) * 48 ? 1 : 2); k.group.visible = cd < 420; if (cd < 130) this.effects(dt, cd);
     if (this.boom > 0 && (this.boom -= dt) <= 0) this.explode(); if (this.hp <= 0 && !this.boom && !this.wrecked) this.boom = 5; if (this.sub > .5) this.boom = this.wrecked ? 0 : this.boom > 0 ? 0 : this.boom;
   }
@@ -48,5 +47,6 @@ export class Car extends Vehicle {
   /** nearest door of a point: 1 left, -1 right */
   side(p) { const l = this.toLocal(p, O); return l.x > 0 ? 1 : -1; }
   doorPoint(s, out = {}) { const h = this.h; return this.toWorld(s * (h.dim[0] / 2 + .46), 0, h.handle[2] - .04, out); }
-  dispose() { this.look.dispose(); super.dispose(); }
+  dispose() { for (const i in this.leafC) this.phys.tags.delete(this.leafC[i].handle); this.look.dispose(); super.dispose(); }
 }
+Object.assign(Car.prototype, DOORS);
