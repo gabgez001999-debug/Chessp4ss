@@ -227,6 +227,10 @@ def beep(i): return tone(988, .12, .06, .003, (1, .2))
 def squelch(i): return mix(.22, (0, flt(wn(.12), 900, 3600) * ex(.12, .05) * .6), (.10, np.sign(np.sin(TAU * 1450 * T(.05))) * .16))
 @sfx(vol=.7)
 def cloth(i): t = T(.35); return flt(wn(.35), 600, 5000) * np.exp(-((t - .1) / .07) ** 2) * .7
+@sfx(vol=.6)
+def slide(i): L = .95; t = T(L); e = np.minimum(t / .09, 1) * np.minimum((L - t) / .16, 1); k = 1 + .18 * np.minimum(t / .25, 1) * np.minimum((L - t) / .25, 1); hum = sum(np.sin(TAU * np.cumsum(f * k) / SR) * a for f, a in ((118, .5), (236, .28), (354, .16), (708, .06))); return room(mix(1.2, (0, (hum * .5 + flt(wn(L), 250, 2400) * .22 * (.8 + .2 * np.sin(TAU * 21 * t))) * e), (.90, modal(.22, [92, 183, 410], [.045, .03, .014], [.6, .35, .16]))), .25, .15)
+@sfx(vol=.55)
+def chime(i): h = (1, .30, .10, .18, .05); return room(mix(2.0, (0, tone(659.3, 1.3, .34, .002, h)), (.44, tone(523.3, 1.5, .48, .002, h) * 1.05)), .5, .22)
 
 ONLY = tuple(filter(None, os.environ.get('ONLY', '').split(',')))
 def norm(x, vol): x = np.asarray(x, float); x = x - x.mean(); p = np.abs(x).max() + 1e-9; return (x / p * .92 * min(1, vol)).astype(np.float32)

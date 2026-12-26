@@ -4,10 +4,10 @@ import { Kit, LAY, FLAG } from './kit.js';
 import { warp, turnU, ground, elev, CURB, AU, AW, SV, SW, WALK } from './layout.js';
 import { patch } from '../render/common.js';
 import { clamp, lerp, noise2, smooth } from '../core/m.js';
-const put = (o, x, y, z) => { const c = Math.cos(o.ry), s = Math.sin(o.ry); return { x: o.x + x * c + z * s, y: o.y + y, z: o.z - x * s + z * c }; };
+export const put = (o, x, y, z) => { const c = Math.cos(o.ry), s = Math.sin(o.ry); return { x: o.x + x * c + z * s, y: o.y + y, z: o.z - x * s + z * c }; };
 /** box by its limits, seen from outside; faces as in Kit.box */
-const slab = (k, x0, x1, y0, y1, z0, z1, f = 'fblrt', ao) => k.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, f, ao);
-function solid(c, o, x0, x1, y0, y1, z0, z1, mat = 'metal', q) { const p = put(o, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); c.solid(p.x, p.y, p.z, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, o.ry, mat, q); }
+export const slab = (k, x0, x1, y0, y1, z0, z1, f = 'fblrt', ao) => k.box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, f, ao);
+export function solid(c, o, x0, x1, y0, y1, z0, z1, mat = 'metal', q) { const p = put(o, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); c.solid(p.x, p.y, p.z, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, o.ry, mat, q); }
 const crate = (k, x, y, z, s, ry = 0, h = s) => { (k.blocks ??= []).push([x, y, z, s / 2 + .012, h / 2, s / 2 + .012, ry]); k.at(x, y, z, ry); k.mat(LAY.planks, 0xc9a878); k.box(0, 0, 0, s, h, s, 'fblrt'); k.mat(LAY.planks, 0x8a6a48); const t = .045, r = s / 2 + .012; for (const a of [0, 1, 2, 3]) { k.at(0, 0, 0, a * Math.PI / 2); slab(k, -r, r, 0, .09, r - t, r, 'fblrtd'); slab(k, -r, r, h - .09, h + .004, r - t, r, 'fblrtd'); slab(k, r - .09, r, 0, h, r - t, r + .002, 'fblr'); k.pop(); } k.pop(); };
 const lampShade = (k, x, y, z, on = FLAG.GLOW) => { k.mat(LAY.metal, 0x1c1f22); k.bar([x, y + .28, z], [x, y + 1.2, z], .012, 4); k.at(x, y, z); k.mat(LAY.metal, 0x24473f, FLAG.METAL); k.lathe([[.27, 0], [.12, .17], [.05, .28]], 14); k.mat(LAY.metal, 0xffe2b0, on); k.disc(.20, .035, 12, -1); k.pop(); };
 const tyre = (k, x, y, z, r = .33) => { k.at(x, y, z); k.mat(LAY.metal, 0x1a1a1b); k.lathe([[r * .62, 0], [r * .93, 0], [r, .04], [r, .17], [r * .93, .21], [r * .62, .21]], 18); k.lathe([[r * .62, .21], [r * .56, .10], [r * .62, 0]], 18); k.pop(); };

@@ -101,7 +101,7 @@ export class Animator {
     const m = this.map; for (let i = 0; i < NB; i++) { const o = m[i] * 4, s = i * 4; lq[o] = B.q[s]; lq[o + 1] = B.q[s + 1]; lq[o + 2] = B.q[s + 2]; lq[o + 3] = B.q[s + 3]; }
     const sn = this.snap; let sk = 0; if (sn) { sn.t += dt / sn.d; if (sn.t >= 1) this.snap = null; else { sk = 1 - ease(sn.t); qBlend(lq, sn.q, sk, def.n); } }
     rig.root[0] = B.r[0] * this.k; rig.root[1] = B.r[1] * this.k; rig.root[2] = B.r[2] * this.k; if (sk) for (let i = 0; i < 3; i++) rig.root[i] += (sn.r[i] - rig.root[i]) * sk;
-    this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.doLook(dt); this.post?.(dt); this.hold?.(dt); this.doHands(dt); this.guard?.(dt); rig.twist(); rig.write();
+    this.procedural(dt); rig.fk(); this.feet(dt); this.doAim(dt); this.gun?.brace(); this.doLook(dt); this.post?.(dt); this.hold?.(dt); this.gun?.fit(dt); this.doHands(dt); this.guard?.(dt); rig.twist(); rig.write();
   }
   /** freeze the current pose and blend out of it over d seconds */
   freeze(d = .35) { this.snap = { q: this.rig.lq.slice(), r: this.rig.root.slice(), t: 0, d }; return this.snap; }
@@ -109,11 +109,11 @@ export class Animator {
   add(b, x, y, z, a) { const o = this.i(b) * 4, l = this.rig.lq; qAxis(Q, 0, x, y, z, a); qMul(Q, 4, Q, 0, l, o); l[o] = Q[4]; l[o + 1] = Q[5]; l[o + 2] = Q[6]; l[o + 3] = Q[7]; }
   procedural(dt) {
     const t = this.time, br = Math.sin(t * (1.6 + this.breath * .5)) * .012 * this.breath; this.add('chest', 1, 0, 0, -br); this.add('clavL', 0, 0, 1, br * 1.2); this.add('clavR', 0, 0, 1, -br * 1.2); this.add('neck1', 1, 0, 0, br * .7);
-    if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.wring) { const k = this.wring; this.add('spine2', 0, 1, 0, k * .5); this.add('chest', 0, 1, 0, k * .5); this.add('neck1', 0, 1, 0, -k * .8); } if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
+    if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.blade > .002) { const k = this.blade; this.add('hips', 0, 1, 0, -.30 * k * (1 - clamp(this.speed / 1.2))); } if (this.wring) { const k = this.wring; this.add('spine2', 0, 1, 0, k * .5); this.add('chest', 0, 1, 0, k * .5); this.add('neck1', 0, 1, 0, -k * .8); } if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
     const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { fl.v[i] += (-fl.x[i] * 210 - fl.v[i] * 17) * dt; fl.x[i] += fl.v[i] * dt; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
     if (this.call || this.ck > .002) { if (this.call) this.cq = this.call; const A = this.cq, k = this.ck = damp(this.ck || 0, this.call ? 1 : 0, 9, dt); this.call = null; this.add('clavR', 0, 1, 0, -A[1] * k); this.add('clavR', 0, 0, 1, -A[0] * k); for (const b of ['neck1', 'head']) { this.add(b, 1, 0, 0, A[3] * k * .5); this.add(b, 0, 0, 1, A[2] * k * .5); this.add(b, 0, 1, 0, A[4] * k * .5); } }
     // thick sleeves need a little room beside the coat, as long as the arm hangs
-    if (this.armOut) for (const s of 'LR') { const u = this.i('arm' + s) * 3, e = this.i('fore' + s) * 3, W = this.rig.wp, k = clamp((W[u + 1] - W[e + 1]) / this.def.len[e / 3] * 2 - .9); if (k > 0) this.add('arm' + s, 0, 0, 1, (s === 'L' ? 1 : -1) * this.armOut * k); }
+    const go = this.gunOut || 0; if (this.armOut || go) for (const s of 'LR') { const u = this.i('arm' + s) * 3, e = this.i('fore' + s) * 3, W = this.rig.wp, d_ = (W[u + 1] - W[e + 1]) / this.def.len[e / 3], k = clamp(d_ * 2 - .9), kg = clamp(d_ * 2.5 - .5); if (kg > 0) this.add('arm' + s, 0, 0, 1, s === 'L' ? this.armOut * k : -this.armOut * k - go * kg); }
     if (this.legYaw) { this.add('hips', 0, 1, 0, this.legYaw); this.add('spine1', 0, 1, 0, -this.legYaw * .5); this.add('spine2', 0, 1, 0, -this.legYaw * .5); }
     if (this.crouch > .001) { this.rig.root[1] -= this.crouch * .42 * this.k; this.add('spine1', 1, 0, 0, this.crouch * .35); this.add('chest', 1, 0, 0, this.crouch * .15); }
   }

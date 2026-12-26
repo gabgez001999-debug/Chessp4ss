@@ -57,7 +57,7 @@ export class PhoneCam {
   show(T) { const i = this.q.th; i.src = T; i.hidden = false; i.parentNode.classList.remove('pop'); void i.offsetWidth; i.parentNode.classList.add('pop'); }
   /** whoever is in the picture may have an opinion */
   people() {
-    const g = this.g, me = this.ph.p, B = this.box; if (this.front) { if (this.said < 2 && rnd() < .5 || !this.said) { this.said++; const id = g.police?.stars ? 'ps_1' : 'ps_2'; if (g.audio?.lines[id] && !me.voiceL) g.after(.7, () => { if (this.on) g.audio.say(id, me, { main: 0 }); }); } return; }
+    const g = this.g, me = this.ph.p, B = this.box; if (this.front) { if (this.said < 2 && rnd() < .5 || !this.said) { this.said++; const id = (g.police?.stars ? 'ps_1' : 'ps_2') + (me.female ? '_f' : ''); if (g.audio?.lines[id] && !me.voiceL) g.after(.7, () => { if (this.on) g.audio.say(id, me, { main: 0 }); }); } return; }
     let best = null, bd = 9; for (const o of g.people) { if (o === me || o.dead || o.inCar || o.gone || o.state !== 'foot') continue; const d = Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z); if (d > bd) continue; o.bone('head', a).project(g.cam); const x = (a.x + 1) / 2, y = (1 - a.y) / 2; if (a.z > 1 || x < B.x || x > B.x + B.w || y < B.y || y > B.y + B.h) continue; bd = d; best = o; } if (best && rnd() < .7) g.after(.45, () => { if (!best.dead && !best.gone) g.bark(best, 'foto'); });
   }
   // ---------------------------------------------------------------- video

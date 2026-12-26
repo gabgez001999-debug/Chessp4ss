@@ -1,4 +1,4 @@
-// The story between its scenes: a run is one attempt, made of steps you can restart from. Also markers, prompts, Zoe at your side, the shop and stunts.
+// The story between its scenes: a run is one attempt, made of steps you can restart from. Also markers, prompts, Zoe at your side, and stunts.
 import * as THREE from '../../vendor/three.js';
 import { patch } from '../render/common.js';
 import { G, mask, ALL } from '../phys/phys.js';
@@ -94,7 +94,6 @@ class Mark {
 }
 
 // ---------------------------------------------------------------- the whole story
-const SHOP = [['pistol', 'Pistole', 400, 60, 60], ['smg', 'MPi', 1200, 120, 140], ['shotgun', 'Schrotflinte', 2500, 24, 110], ['rocket', 'Raketenwerfer', 8000, 4, 900], ['med', 'Verband', 60]];
 export class Missions {
   constructor(g) { this.g = g; g.missions = this; this.M = { me: null, zoe: null, car: null, bag: null }; this.goalP = null; this.prompt = null; this.cur = null; this.r = null; this.again = null; this.arrowOn = null; this.mark = new Mark(g); this.busy = 0; this.air = 0; this.roam = false; this.offers = []; }
   // ------------------------------------------------ called by the menu
@@ -143,12 +142,9 @@ export class Missions {
   show() {
     const g = this.g, H = g.hud, S = g.stats, Ga = g.w.city.garage, me = g.player; this.offers.length = 0; const near = (p, r) => { const k = me.inCar; return flat(k ? k.p : me.pos, p) < r + (k ? 2.4 : 0) && (!k || k.speed < 3) && !g.police.stars; };
     const next = { 1: ['m1', 'Trockene Schuhe'], 2: ['m2', 'Kanes Kurier'], 3: ['m3', 'Pier 9, die Zweite'] }[S.m]; if (next && !g.net) { const q = Ga.at(1.6, 0, 8.6), p = { x: q.x, y: ground(q.x, q.z), z: q.z }; H.blip('story', { x: p.x, z: p.z, c: INK.amber, t: 'Z', edge: true }); this.goalP = { ...p, r: 1.2 }; this.offers.push({ label: `Auftrag: ${next[1]}`, test: () => near(p, 2.0), ok: () => { this.offers.length = 0; g.control.lock = true; H.fade(1, .6, () => this.start(next[0])); } }); }
-    { const q = Ga.at(-3.7, 0, 9.4), p = { x: q.x, z: q.z }; H.blip('repair', { x: p.x, z: p.z, c: INK.teal, t: 'G' }); this.offers.push({ label: 'Reparieren für $200', test: () => me.inCar && near(p, 3) && (me.inCar.hp < 960 || me.inCar.gone?.some?.(x => x)), ok: () => { if (S.cash < 200) { H.tip('Dafür reicht dein Geld nicht.', 3); return; } const k = me.inCar; g.control.lock = true; H.fade(1, .25, () => { k.repair(); H.cash(-200); g.sfx('metal', k.p, .7); g.after(.3, () => { H.fade(0, .5); g.control.lock = false; }); }); } }); }
-    { const p = spot(38, 85.4); H.blip('shop', { x: p.x, z: p.z, c: INK.teal, t: 'W' }); this.offers.push({ label: 'Pfandhaus', test: () => !me.inCar && near(p, 2.4), ok: () => { g.input.unlock(); g.app?.pause('shop'); } }); }
+    { const q = Ga.at(-3.7, 0, 9.4), p = { x: q.x, z: q.z }; H.blip('repair', { x: p.x, z: p.z, c: INK.teal, t: 'G' }); this.offers.push({ icon: 'tool', label: 'Reparieren für $200', test: () => me.inCar && near(p, 3) && (me.inCar.hp < 960 || me.inCar.gone?.some?.(x => x)), ok: () => { if (S.cash < 200) { H.tip('Dafür reicht dein Geld nicht.', 3); return; } const k = me.inCar; g.control.lock = true; H.fade(1, .25, () => { k.repair(); H.cash(-200); g.sfx('metal', k.p, .7); g.after(.3, () => { H.fade(0, .5); g.control.lock = false; }); }); } }); }
+    { const W = g.shop, p = W.o.at(0, 0, 1.6); H.blip('shop', { x: p.x, z: p.z, c: INK.teal, t: 'W' }); this.offers.push({ icon: 'bag', label: 'Bei Walter einkaufen', test: () => !g.police.stars && !W.walk && W.here(g.player), ok: () => W.visit() }); }
   }
-  // ------------------------------------------------ the pawn shop
-  get goods() { const C = this.g.control, S = this.g.stats; return SHOP.map(([k, n, price, ammo, ap]) => { if (k === 'med') return { k, n, t: 'Macht wieder heil', price, ok: S.cash >= price && this.g.player.hp < this.g.player.max }; const own = k in C.guns; return { k, n: own ? `${n}, Munition` : n, t: own ? `${ammo} Schuss` : `mit ${ammo} Schuss`, price: own ? ap : price, ok: S.cash >= (own ? ap : price) }; }); }
-  buy(k) { const g = this.g, q = this.goods.find(o => o.k === k), D = SHOP.find(o => o[0] === k); if (!q?.ok) return false; g.hud.cash(-q.price); if (k === 'med') { g.player.hp = g.player.max; } else { const own = k in g.control.guns; g.control.give(k, D[3]); if (!own) g.control.equip(k); } g.save?.(); return true; }
   // ------------------------------------------------ the world tells
   onHurt(p, d, kind, by) { this.r?.onHurt?.(p, d, kind, by); }
   onDeath(p, kind, by) { this.r?.onDeath?.(p, kind, by); }

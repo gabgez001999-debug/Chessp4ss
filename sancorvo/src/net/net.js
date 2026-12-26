@@ -12,7 +12,7 @@ import { clips } from '../char/anim.js';
 import { G, mask, ALL } from '../phys/phys.js';
 import { clamp, wrap, rnd } from '../core/m.js';
 /** raise this whenever two versions could misunderstand each other */
-export const PROTO = 2; export { MAX };
+export const PROTO = 3; export { MAX };
 const now = () => performance.now(), IN = 165, OUT = 205, WLD = mask(ALL, G.WORLD), r3 = x => Math.round(x * 1000) / 1000, num = (x, lo = -2000, hi = 2000) => typeof x === 'number' && x >= lo && x <= hi ? x : NaN, vec = (a, lo, hi) => { if (!Array.isArray(a) || a.length < 3) return null; const o = { x: num(a[0], lo, hi), y: num(a[1], lo, hi), z: num(a[2], lo, hi) }; return Number.isFinite(o.x + o.y + o.z) ? o : null; }, arr = v => [r3(v.x), r3(v.y), r3(v.z)], isCar = e => !!e?.half;
 /** a name somebody typed, on this device or another: short, one line, nothing invisible */
 export const cleanName = s => [...String(s ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('');
@@ -84,7 +84,7 @@ export class Net {
     const g = this.g, me = g.player, t = now(), room = this.link.kind === 'room', ref = e => this.ref(e); if (!me || !this.peers.size) return; const C = g.control; me.eyeYaw = wrap(C.yaw - me.yaw); me.eyePitch = C.pitch - .12;
     if (t - this.sT > (room ? 80 : 48)) { this.sT = t; const o = this.head(); putPerson(o, me, this.num(me), ref); const k = me.inCar; if (k && !k.net) putCar(o, k, this.num(k)); this.link.state(0, o.bytes); }
     if (t - this.wT < (room || this.thin ? 160 : 110)) return; this.wT = t; this.round++; const L = [], pos = [...this.spots()].map(P => P.s); if (!pos.length) return; const near = (x, z) => { let d = 1e9; for (const s of pos) d = Math.min(d, Math.hypot(s.x - x, s.z - z)); return d; };
-    for (const k of g.cars) { if (k.net || k.dead || k === me.inCar) continue; const d = near(k.p.x, k.p.z); if (d > 185) continue; if (k.b.isSleeping() && !k.driver && (this.num(k) + this.round) % 6 && t - (k.saidT || 0) < 900) continue; L.push([d - (k.mine ? 60 : 0), 2, k]); } for (const p of g.people) { if (p.net || p.gone || p === me) continue; const c = p.inCar, d = near(p.pos.x, p.pos.z); if (d > (c ? 185 : 115) || c?.net?.stale) continue; L.push([d + (c ? .5 : 0) - (p.role ? 60 : 0), 1, p]); }
+    for (const k of g.cars) { if (k.net || k.dead || k === me.inCar) continue; const d = near(k.p.x, k.p.z); if (d > 185) continue; if (k.b.isSleeping() && !k.driver && (this.num(k) + this.round) % 6 && t - (k.saidT || 0) < 900) continue; L.push([d - (k.mine ? 60 : 0), 2, k]); } for (const p of g.people) { if (p.net || p.gone || p.local || p === me) continue; const c = p.inCar, d = near(p.pos.x, p.pos.z); if (d > (c ? 185 : 115) || c?.net?.stale) continue; L.push([d + (c ? .5 : 0) - (p.role ? 60 : 0), 1, p]); }
     L.sort((a, b) => a[0] - b[0]); let o = this.head(), part = 1; const cap = room ? 1400 : 1130, most = room ? 2 : 4; for (const [, kind, e] of L) { if (o.n + (kind === 2 ? 52 : 40) > cap) { this.link.state(part++, o.bytes.slice()); if (part > most) { o = null; break; } o = this.head(); } if (kind === 2) { putCar(o, e, this.num(e)); e.saidT = t; } else putPerson(o, e, this.num(e), ref); } if (o) { this.link.state(part, o.bytes); part++; } for (let i = part; i < this.parts; i++) this.link.state(i, this.head().bytes); this.parts = part;
   }
   // ---------------------------------------------------------------- listening
@@ -126,9 +126,9 @@ export class Net {
   seatFor(k) { const a = k.seat[1], b = k.seat[-1]; return !a?.mate && !(a === this.g.player) ? 1 : !b?.mate ? -1 : 0; }
   leaving(p) { if (!p.net) this.tell({ e: 'ex', n: this.num(p) }); }
   onEntered(p, k) { if (p === this.g.player && p.seatS === 1 && k.net) this.claim(k); }
-  shot(w, to) { if (!to || w.who.net || this.far(w.who.pos)) return; let L = this.shots.get(w); if (!L) { L = { t: now(), p: [] }; this.shots.set(w, L); } if (L.p.length < 12) L.p.push(arr(to)); }
-  rocket(w, m, d) { if (!w.who.net) this.tell({ e: 'rk', n: this.num(w.who), p: arr(m), d: arr(d) }); }
-  punched(w, i) { if (!w.who.net && !this.far(w.who.pos)) this.tell({ e: 'pu', n: this.num(w.who), i }); }
+  shot(w, to) { if (!to || w.who.net || w.who.local || this.far(w.who.pos)) return; let L = this.shots.get(w); if (!L) { L = { t: now(), p: [] }; this.shots.set(w, L); } if (L.p.length < 12) L.p.push(arr(to)); }
+  rocket(w, m, d) { if (!w.who.net && !w.who.local) this.tell({ e: 'rk', n: this.num(w.who), p: arr(m), d: arr(d) }); }
+  punched(w, i) { if (!w.who.net && !w.who.local && !this.far(w.who.pos)) this.tell({ e: 'pu', n: this.num(w.who), i }); }
   reloaded(w) { if (w.who === this.g.player && !this.far(w.who.pos)) this.tell({ e: 'rl', n: this.num(w.who) }); }
   dropped(kind, p, n) { if (!this.far(p)) this.tell({ e: 'dr', k: kind, p: arr(p), c: n | 0 }); }
   shoved(p, x, z, into, by) { const t = now(); if (!by || by.net || t - (p.shT || 0) < 300) return; p.shT = t; this.tell({ e: 'sv', n: p.net.n, v: [r3(x), 0, r3(z)], i: r3(into), by: this.ref(by) }, p.net.own); }

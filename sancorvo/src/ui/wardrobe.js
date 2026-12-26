@@ -29,7 +29,7 @@ export class Wardrobe {
   /** the player gets into other clothes or becomes somebody else, right where he stands or sits */
   async wear(L) {
     const g = this.g, me = g.player, tok = ++this.tok; if (me.human.model.name === L.m) { me.human.dress(L.c); return me; } const p = await g.person(L.m, { hero: true, x: me.pos.x, y: me.pos.y, z: me.pos.z, yaw: me.yaw, voice: DEEP[L.m] || 0, name: FIGURES.find(f => f[0] === L.m)?.[1] || '' }); if (tok !== this.tok || g.player !== me) { g.removePerson(p); return g.player; }
-    p.human.dress(L.c); for (const k of ['friend', 'god', 'hp', 'max', 'role', 'wetK', 'keep', 'breath', 'stamina', 'dead', 'mate']) if (me[k] !== undefined) p[k] = me[k]; if (!p.human.model.hero && p.female) p.anim.style = p.gait = 'walk_f'; g.phone?.close?.(true); me.held?.drop(); const k = me.inCar, s = me.seatS; if (k) me.leave(true); if (me.rag) me.stopRag(.01); if (g.missions) g.missions.M.me = p; g.control.take(p); g.removePerson(me); if (k) p.sit(k, s); g.control.near = null; return p;
+    p.human.dress(L.c); for (const k of ['friend', 'god', 'hp', 'max', 'armor', 'role', 'wetK', 'keep', 'breath', 'stamina', 'dead', 'mate']) if (me[k] !== undefined) p[k] = me[k]; if (!p.human.model.hero && p.female) p.anim.style = p.gait = 'walk_f'; g.phone?.close?.(true); me.held?.drop(); const k = me.inCar, s = me.seatS; if (k) me.leave(true); if (me.rag) me.stopRag(.01); if (g.missions) g.missions.M.me = p; g.control.take(p); g.removePerson(me); if (k) p.sit(k, s); g.control.near = null; return p;
   }
   // ---------------------------------------------------------------- in front of the mirror
   open() {
