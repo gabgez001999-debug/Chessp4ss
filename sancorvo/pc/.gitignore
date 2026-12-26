@@ -1,0 +1,4 @@
+game/
+*.exe
+*.syso
+sancorvo-server

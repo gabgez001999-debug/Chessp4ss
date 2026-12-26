@@ -228,3 +228,6 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 #skip.on{opacity:1;pointer-events:auto}
 @media (max-height:460px){.obj{font-size:19px}.sub{font-size:20px}.page nav{margin-top:2.5vmin}.go{padding:.2em .5em .24em 0}.row{min-height:42px;font-size:19px}}
 @media (prefers-reduced-motion:reduce){.sign i,.radar.low .hp{animation:none}}
+#lost{position:absolute;inset:0;z-index:60;display:grid;place-content:center;justify-items:center;gap:18px;background:#0b111a;color:#ffd6a8;font:600 22px/1.3 'Barlow Condensed',sans-serif}
+#lost p{margin:0}
+#lost button{font:700 26px/1 'Barlow Condensed',sans-serif;color:#0b111a;background:#ffb347;border:0;border-radius:6px;padding:14px 26px;cursor:pointer}
