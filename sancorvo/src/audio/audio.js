@@ -7,7 +7,8 @@ export class Audio_ {
   constructor(g) { this.g = g; this.b = {}; this.raw = {}; this.on = false; this.live = []; this.rate = 1; this.vol = { all: 1, sfx: 1, voice: 1, music: .8 }; this.st = -1; this.lines = {}; this.eng = new Map(); this.mus = null; this.musB = new Map(); this.talk = 0; this.deaf = 0; this.amb = {}; this.next = {}; this.lx = 0; this.ly = 0; this.lz = 0; }
   async load() { const [s, m, b, r] = await Promise.all([loadPack(base + 'snd/sfx.z.json'), loadJSON(base + 'snd/music.json'), loadPack(base + 'voice/barks.z.json'), loadPack(base + 'voice/radio.z.json')]); this.pack = s; this.meta = s.h.s; this.engR = s.h.eng; this.music_ = m; this.voices(b); this.voices(r); return this; }
   voices(p) { for (const k in p.h.lines) { const l = p.h.lines[k]; this.lines[k] = { ...l, p, fps: p.h.fps, names: p.h.names }; } }
-  async voicePack(n) { if (this.vp?.[n]) return; (this.vp ??= {})[n] = 1; this.voices(await loadPack(base + 'voice/' + n + '.z.json')); }
+  /** once per pack; whoever asks while it is still on its way waits for the same one */
+  voicePack(n) { const V = this.vp ??= {}; return V[n] ??= loadPack(base + 'voice/' + n + '.z.json').then(p => this.voices(p), e => { V[n] = null; throw e; }); }
   /** must run inside a tap or key press */
   unlock() {
     if (!this.c) { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (navigator.audioSession) navigator.audioSession.type = 'playback'; this.c = new C({ latencyHint: 'interactive' }); this.wire(); this.decode(); } catch (e) { console.warn('audio', e); this.c = null; return; } } if (this.c.state !== 'running') this.c.resume().catch(() => { });

@@ -357,10 +357,12 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .touch #tel{top:calc(var(--st) + 10px)}
 .touch.tall #tel{top:max(calc(var(--st) + 10px),calc(100% - var(--h) - var(--sb) - 12px));right:14px}
 .touch.tall.tel .tr{right:calc(var(--sr) + 22px)}
+.touch.tall.tel #touch[data-m=drv] .set{visibility:hidden}
 /* through its camera */
 #lens{position:absolute;inset:0;z-index:4;pointer-events:none;display:none;--k:58px}
 #lens.on{display:block}
 .menu #lens{visibility:hidden}
+.menu #hud{opacity:0}
 #lens .mt{position:absolute;background:#07090d}
 #lens .vf{position:absolute;background:#07090d;transition:background .18s}
 #lens.live .vf{background:none}
@@ -400,8 +402,14 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 @keyframes gone{80%{opacity:.95}100%{opacity:0}}
 .tall #lens .c1,.tall #lens .c2{flex-direction:row;width:auto;left:calc(var(--sl) + 16px);right:calc(var(--sr) + 16px)}
 .tall #lens .c1{top:calc(var(--st) + 14px);bottom:auto}
-.tall #lens .c2{top:auto;bottom:calc(var(--sb) + 26px);justify-content:space-around}
-.tall #lens .md{order:5}
+.tall #lens .c1{justify-content:flex-start;gap:12px}
+.tall #lens .th{margin-left:auto}
+.tall #lens .c2{top:auto;bottom:calc(var(--sb) + 26px);display:grid;grid-template-columns:1fr 76px 1fr}
+.tall #lens .c2>*{grid-row:1}
+.tall #lens .md{grid-column:1;justify-self:start}
+.tall #lens .sh{grid-column:2}
+.tall #lens [data-c=pose]{grid-column:3;justify-self:start;margin-left:14px}
+.tall #lens [data-c=flip]{grid-column:3;justify-self:end}
 .tall #lens .zm{bottom:calc(var(--sb) + 128px)}
 .shoot #hud>:not(.sub):not(.tip){opacity:0!important}
 .shoot #touch .tb{display:none!important}

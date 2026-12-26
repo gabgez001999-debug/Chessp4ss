@@ -29,7 +29,7 @@ P.enter = function (car, s, done) {
   this.busy = true; this.going = { car, door, lim, s: seat, t: 0, done, ph: 0 }; this.state = 'enter'; return true;
 };
 P.cancelEnter = function () { if (this.state === 'enter' && this.going?.ph === 0) { this.state = 'foot'; this.busy = false; this.going = null; return true; } return false; };
-const base = P.update; P.update = function (dt) { if (this.state === 'enter') this.entering(dt); base.call(this, dt); };
+const base = P.update; P.update = function (dt) { if (this.going && this.state !== 'enter') { if (this.state === 'foot') this.state = 'enter'; else if (this.state !== 'air') { this.going = null; this.busy = false; } } if (this.state === 'enter') this.entering(dt); base.call(this, dt); };   // knocked over or in the water on the way: forget about the car
 const walk0 = P.walk; P.walk = function (dt) { if (this.state === 'enter') { this.state = 'foot'; walk0.call(this, dt); if (this.state === 'foot') this.state = 'enter'; } else walk0.call(this, dt); };
 P.entering = function (dt) {
   const g = this.going, car = g?.car, w = this.want, stop = () => { this.state = 'foot'; this.busy = false; this.going = null; w.x = w.z = w.speed = 0; w.yaw = null; }; if (!car || car.dead || car.wrecked) { stop(); return; } g.t += dt;

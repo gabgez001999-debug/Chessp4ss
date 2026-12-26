@@ -43,7 +43,8 @@ export class Game {
   async person(model, o) { const p = await Person.create(this, model, o); this.people.push(p); return p; }
   async car(name, x, y, z, ry, o) { const k = await Car.create(this, name, x, y ?? ground(x, z) + .05, z, ry, o); this.cars.push(k); return k; }
   removePerson(p) { if (p.gone) return; if (p.inCar) p.leave(true); p.weapon?.dispose?.(); p.dispose(); const i = this.people.indexOf(p); if (i >= 0) this.people.splice(i, 1); }
-  removeCar(k) { for (const s in k.seat) { const m = k.seat[s]; if (m && m !== this.player) this.removePerson(m); } k.dispose(); const i = this.cars.indexOf(k); if (i >= 0) this.cars.splice(i, 1); this.audio?.engineOff('c' + k.id); }
+  /** the car goes, and with it whoever belongs to it; Milo and his friends only get out */
+  removeCar(k) { for (const s in k.seat) { const m = k.seat[s]; if (!m) continue; if (m === this.player || m.friend) m.leave(true); else this.removePerson(m); } k.dispose(); const i = this.cars.indexOf(k); if (i >= 0) this.cars.splice(i, 1); this.audio?.engineOff('c' + k.id); }
   /** call f after t seconds of game time */
   after(t, f) { const o = { t: this.t + t, f }; this.timers.push(o); return o; }
   // ---------------------------------------------------------------- one frame

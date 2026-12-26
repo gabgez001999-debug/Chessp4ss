@@ -67,14 +67,14 @@ export class Pipeline {
   resize(w, h) {
     w = Math.max(64, Math.round(w)); h = Math.max(64, Math.round(h)); if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.A?.dispose(); this.B?.dispose(); this.dofT?.dispose(); this.dofU?.dispose(); this.mips?.forEach(m => m.dispose());
     const o = { type: this.type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }; const d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter;
-    U.uMsaa.value = this.samples ? 1 : 0; this.A = new THREE.WebGLRenderTarget(w, h, { ...o, samples: this.samples, depthTexture: d }); this.B = new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false }); this.dofT = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...o, depthBuffer: false }); this.dofU = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...o, depthBuffer: false }); this.mips = []; let x = w >> 1, y = h >> 1; for (let i = 0; i < 6 && Math.min(x, y) > 6; i++) { this.mips.push(new THREE.WebGLRenderTarget(x, y, { ...o, depthBuffer: false })); x >>= 1; y >>= 1; }
+    this.A = new THREE.WebGLRenderTarget(w, h, { ...o, samples: this.samples, depthTexture: d }); this.B = new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false }); this.dofT = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...o, depthBuffer: false }); this.dofU = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...o, depthBuffer: false }); this.mips = []; let x = w >> 1, y = h >> 1; for (let i = 0; i < 6 && Math.min(x, y) > 6; i++) { this.mips.push(new THREE.WebGLRenderTarget(x, y, { ...o, depthBuffer: false })); x >>= 1; y >>= 1; }
     this.res.value.set(w, h); this.D.tDepth.value = d; this.first = true;
   }
   /** keep the frame rate by trading pixels */
   adapt(dt, target = 1 / 58) { const a = this.auto; a.acc += dt; a.n++; if (a.acc < .7) return false; const ms = a.acc / a.n; a.acc = a.n = 0; const s = a.scale; if (ms > target * 1.22) a.scale = Math.max(.5, s * .9); else if (ms < target * 1.05 && s < 1) { a.up = (a.up || 0) + 1; if (a.up > 5) { a.scale = Math.min(1, s * 1.06); a.up = 0; } } else a.up = 0; return a.scale !== s; }
   render(dt, target = null) {
     const { r, scene, cam, A, B, D, fx, final } = this, u = final.u; D.uZ.value.set(cam.near, cam.far, 0, 0); D.uIP.value.copy(cam.projectionMatrixInverse);
-    r.info.reset(); r.setRenderTarget(A); r.autoClear = true; r.render(scene, cam);
+    U.uMsaa.value = this.samples ? 1 : 0; r.info.reset(); r.setRenderTarget(A); r.autoClear = true; r.render(scene, cam);
     let cur = A; const on = this.after.filter(a => a.visible());
     if (on.length) { this.copy.u.t.value = A.texture; r.autoClear = false; this.copy.draw(r, B); this.tScene.value = A.texture; r.setRenderTarget(B); for (const a of on) a.render(r, cam, this); cur = B; }
     r.autoClear = false; this.tScene.value = cur.texture;
