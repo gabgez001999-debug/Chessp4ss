@@ -36,7 +36,7 @@ export async function loadClips() {
   return clips;
 }
 export class Pose {
-  constructor() { this.q = new Float32Array(NB * 4); this.r = new Float32Array(3); for (let i = 3; i < NB * 4; i += 4) this.q[i] = 1; }
+  constructor() { if (!NB) throw new Error('Pose before the clips'); this.q = new Float32Array(NB * 4); this.r = new Float32Array(3); for (let i = 3; i < NB * 4; i += 4) this.q[i] = 1; }
   copy(p) { this.q.set(p.q); this.r.set(p.r); return this; }
   mix(p, t, mask) {
     if (t <= 0) return this; const q = this.q;
@@ -148,13 +148,13 @@ export class Animator {
     // heading and pitch of the head right now
     qRot(V, 0, rig.wq, this.i('chest') * 4, 0, 0, 1); const by = Math.atan2(V[0], V[2]); qRot(V, 0, rig.wq, hd * 4, 0, 0, 1); const hy = Math.atan2(V[0], V[2]), hp = Math.asin(clamp(V[1], -1, 1));
     let dy = clamp(wrap(ty - by), -1.15, 1.15); if (Math.abs(wrap(ty - by)) > 2.2) dy = 0; dy = wrap(by + dy - hy); const dp = clamp(tp, -.7, .7) - hp;
-    this.lookYaw = damp(this.lookYaw, on ? dy * .85 : 0, 7, dt); this.lookPitch = damp(this.lookPitch, on ? dp * .92 : 0, 7, dt); const a = this.lookYaw * this.lookW, b = -this.lookPitch * this.lookW, sx = Math.cos(hy), sz = -Math.sin(hy);
+    this.lookYaw = damp(this.lookYaw, on ? dy * .85 : 0, 7, dt); this.lookPitch = damp(this.lookPitch, on ? dp * .92 : 0, 7, dt); if (!isFinite(this.lookYaw + this.lookPitch)) this.lookYaw = this.lookPitch = 0; const a = this.lookYaw * this.lookW, b = -this.lookPitch * this.lookW, sx = Math.cos(hy), sz = -Math.sin(hy);
     for (const [n, k] of [['neck1', .25], ['neck2', .3], ['head', .45]]) { qAxis(Q, 0, 0, 1, 0, a * k); qAxis(Q, 4, sx, 0, sz, b * k); qMul(Q, 8, Q, 4, Q, 0); rig.turn(this.i(n), Q, 8); }
     this.eyes(dt, wrap(dy - a), dp + b);
   }
   eyes(dt, y, p) {
     const e = this.eye; e.t -= dt; if (e.t < 0) { e.t = .5 + rnd() * 2.2; const k = this.look ? .035 : .14; e.ty = (rnd() - .5) * 2 * k; e.tp = (rnd() - .5) * k; }
-    e.y = damp(e.y, clamp(y + e.ty, -.5, .5), 45, dt); e.p = damp(e.p, clamp(p + e.tp, -.35, .3), 45, dt); const { rig } = this;
+    e.y = damp(e.y, clamp(y + e.ty, -.5, .5), 45, dt); e.p = damp(e.p, clamp(p + e.tp, -.35, .3), 45, dt); if (!isFinite(e.y + e.p)) e.y = e.p = 0; const { rig } = this;
     for (const s of 'LR') { const i = this.i('eye' + s); if (i === undefined) continue; qAxis(Q, 0, 0, 1, 0, e.y); qAxis(Q, 4, 1, 0, 0, -e.p); qMul(rig.lq, i * 4, Q, 0, Q, 4); rig.bone(i); }
   }
   /**

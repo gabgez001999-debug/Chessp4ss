@@ -16,7 +16,7 @@ const GRIP_ = SHAPES.box(.056, .0145, .0245, -.010, .0275, -.0166, .006, .165), 
 export const RIM = { al: .62, tilt: .22, y: .0275, z: -.004 };
 /** where a patting palm lies on a cheek, seen from the head: height and depth of the palm, how far the fingers point up, how far it turns to the front */
 export const PAT = { at: [0, -.032, .055], up: .40, turn: .20 };
-export const HOLD = { wheel: SHAPES.rim(.177, .0155, RIM.y, RIM.z, RIM.al, RIM.tilt), thigh: (x, y) => Math.hypot(x, y - .085) - .085, bar: SHAPES.bar(.011, .010, -.008, .25), pistol: GRIP_, phone: SHAPES.box(.074, .0045, .036, -.01, .027, .002, .003, .55), fore: SHAPES.box(.11, .020, .019, 0, .031, .004, .008), tube: SHAPES.bar(.016, .012, -.005, .2), knob: SHAPES.ball(.0245, .004, .038, -.004), edge: SHAPES.box(.12, .020, .008, 0, .029, -.012, .003), flat: (x, y) => -y, cheek: SHAPES.ball(.080, 0, .080, -.020) }; export const FRAME = FRAME_; HOLD.tap = HOLD.phone;
+export const HOLD = { wheel: SHAPES.rim(.177, .0155, RIM.y, RIM.z, RIM.al, RIM.tilt), thigh: (x, y) => Math.hypot(x, y - .085) - .085, bar: SHAPES.bar(.011, .010, -.008, .25), pistol: GRIP_, phone: SHAPES.box(.074, .0045, .036, -.01, .027, .002, .003, .55), fore: SHAPES.box(.11, .020, .019, 0, .031, .004, .008), tube: SHAPES.bar(.016, .012, -.005, .2), limb: SHAPES.bar(.046, .010, -.004, .30), knob: SHAPES.ball(.0245, .004, .038, -.004), edge: SHAPES.box(.12, .020, .008, 0, .029, -.012, .003), flat: (x, y) => -y, cheek: SHAPES.ball(.080, 0, .080, -.020) }; export const FRAME = FRAME_; HOLD.tap = HOLD.phone;
 /** finger pose for a thing plus `lift`: how much farther out of the palm it sits because of the flesh (solved offline from the real skin, tools/build_grips.mjs) */
 const grips = new Map(), grip = (def, s, k) => {
   if (def.grips?.[s]?.[k]) return def.grips[s][k]; const key = (def.uid ??= ids++) + s + k; let g = grips.get(key); if (g) return g; g = solveGrip(def, s, HOLD[k] || HOLD.tube);
@@ -38,6 +38,8 @@ export class Person {
   get head() { return this.bone('head', this._hd ??= V()); }
   /** behind the sheet metal of a car: nobody can touch him there. Half way through the door he still can be touched */
   get inside() { return !!this.inCar && !this.ent?.outside; }
+  /** does he count as sitting: for the camera and the buttons. Climbing in and out belongs to the street */
+  get riding() { const E = this.ent; return !!this.inCar && this.state === 'seat' && (!E || !!E.then || (E.out ? E.t < .50 : !E.J?.on && E.t > .86)); }
   fwd(o = V()) { return o.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   place(x, y, z, yaw = this.yaw) { this.pos.set(x, y ?? ground(x, z), z); this.vel.set(0, 0, 0); this.ahead = this.hop = 0; this.yaw = yaw; this.human.group.position.copy(this.pos); this.human.group.rotation.set(0, yaw, 0); this.body.setTranslation({ x, y: this.pos.y + MID, z }, true); this.grounded = true; this.fallV = 0; }
   solid(on) { this.col.setEnabled(on); }
@@ -137,7 +139,7 @@ export class Person {
   }
   ragged(dt) {
     const r = this.rag; r.apply(dt); r.center(a); this.pos.set(a.x, a.y - .3, a.z); this.sub = r.sub; const l = r.b[0].linvel(); this.vel.set(l.x, l.y, l.z); this.body.setTranslation({ x: a.x, y: a.y, z: a.z }, true); if (this.dead) { r.dead = true; if (this.face) this.face.shut = damp(this.face.shut, .75, 2, dt); if (r.still > 2.5 && !r.sleepy) { r.sleepy = true; } return; }
-    if (r.sub > .5 && r.t > .8) { this.state = 'swim'; this.dive = 0; const p = this.pos; p.y = a.y - 1.2; this.stopRag(.6); this.anim.play('swim', { fade: .5, loop: true }); return; } if (r.still > .55 && r.t > 1.1 || r.t > 7 && r.speed < 1.2) this.getUp();
+    if (r.sub > .5 && r.t > .8) { this.state = 'swim'; this.dive = 0; const p = this.pos; p.y = a.y - 1.2; this.stopRag(.6); this.anim.play('swim', { fade: .5, loop: true }); return; } if (r.still > .55 && r.t > (r.stay || 1.1) || r.t > 7 && r.speed < 1.2) this.getUp();
   }
   stopRag(blend) { const g = this.human.group, gp = g.position.clone(), rig = this.human.rig, gy = this.rag.gy; this.rag.apply(0); this.rag.dispose(); this.rag = null; this.face.set(this.mood); const s = this.anim.freeze(blend); this.yaw = gy; return { s, gp: g.position.clone() }; }
   getUp() {
