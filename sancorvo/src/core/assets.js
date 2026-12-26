@@ -19,7 +19,9 @@ export async function inflate(buf) {
   const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Response(s).arrayBuffer();
 }
-export const loadBuffer = url => track((async () => { const b = await (await fetchRetry(url + version)).arrayBuffer(); return url.endsWith('z') ? inflate(b) : b; })());
+const bytes = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < u.length; i++) u[i] = t.charCodeAt(i); return u; };
+/** *.z.json holds one JSON string: base64 of a raw-deflated file (tools/packz.py). Text, because every host serves that to everybody. */
+export const loadBuffer = url => track((async () => { const r = await fetchRetry(url + version); return url.endsWith('.z.json') ? inflate(bytes(await r.json())) : r.arrayBuffer(); })());
 export const loadJSON = url => track((async () => (await fetchRetry(url + version)).json())());
 
 const VIEW = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array, u32: Uint32Array, f32: Float32Array };

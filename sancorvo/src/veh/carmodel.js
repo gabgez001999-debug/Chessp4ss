@@ -28,7 +28,7 @@ const WM = new THREE.Matrix4(), NIL = new THREE.Matrix4().makeScale(0, 0, 0);
 const cache = new Map(); export const loadCar = n => { if (!cache.has(n)) cache.set(n, CarModel.load(n)); return cache.get(n); };
 export class CarModel {
   static async load(name) {
-    const m = new CarModel(), p = await loadPack(base + 'car/' + name + '.binz'), h = m.h = p.h; m.name = name; m.geo = {};
+    const m = new CarModel(), p = await loadPack(base + 'car/' + name + '.z.json'), h = m.h = p.h; m.name = name; m.geo = {};
     for (const k in h.prims) {
       const e = h.prims[k], q = p.get(e.pos), P = new Float32Array(q.length); for (let i = 0; i < q.length; i++) P[i] = q[i] * e.sc[i % 3] + e.lo[i % 3];
       const A = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(p.get(e.nrm), 3, true), info: new THREE.BufferAttribute(p.get(e.info), 4) }; if (e.uv) A.uv = new THREE.BufferAttribute(p.get(e.uv), 2, true); const I = p.get(e.idx), nr = A.normal;

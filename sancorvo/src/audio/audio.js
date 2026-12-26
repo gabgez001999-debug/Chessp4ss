@@ -5,9 +5,9 @@ const log2 = Math.log2, near = (g, v, t, k = .06) => g.setTargetAtTime(v, t, k);
 export const STATIONS = [{ k: 'corvo', n: 'Welle Corvo', c: '#ff5a8a', dj: ['r11', 'r12', 'r13'] }, { k: 'funk', n: 'Funk 88', c: '#ffc042', dj: ['r21', 'r22', 'r23'] }, { k: 'kiez', n: 'Kiez FM', c: '#58d0ff', dj: ['r31', 'r32'] }];
 export class Audio_ {
   constructor(g) { this.g = g; this.b = {}; this.raw = {}; this.on = false; this.live = []; this.rate = 1; this.vol = { all: 1, sfx: 1, voice: 1, music: .8 }; this.st = -1; this.lines = {}; this.eng = new Map(); this.mus = null; this.musB = new Map(); this.talk = 0; this.deaf = 0; this.amb = {}; this.next = {}; this.lx = 0; this.ly = 0; this.lz = 0; }
-  async load() { const [s, m, b, r] = await Promise.all([loadPack(base + 'snd/sfx.binz'), loadJSON(base + 'snd/music.json'), loadPack(base + 'voice/barks.binz'), loadPack(base + 'voice/radio.binz')]); this.pack = s; this.meta = s.h.s; this.engR = s.h.eng; this.music_ = m; this.voices(b); this.voices(r); return this; }
+  async load() { const [s, m, b, r] = await Promise.all([loadPack(base + 'snd/sfx.z.json'), loadJSON(base + 'snd/music.json'), loadPack(base + 'voice/barks.z.json'), loadPack(base + 'voice/radio.z.json')]); this.pack = s; this.meta = s.h.s; this.engR = s.h.eng; this.music_ = m; this.voices(b); this.voices(r); return this; }
   voices(p) { for (const k in p.h.lines) { const l = p.h.lines[k]; this.lines[k] = { ...l, p, fps: p.h.fps, names: p.h.names }; } }
-  async voicePack(n) { if (this.vp?.[n]) return; (this.vp ??= {})[n] = 1; this.voices(await loadPack(base + 'voice/' + n + '.binz')); }
+  async voicePack(n) { if (this.vp?.[n]) return; (this.vp ??= {})[n] = 1; this.voices(await loadPack(base + 'voice/' + n + '.z.json')); }
   /** must run inside a tap or key press */
   unlock() {
     if (!this.c) { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (navigator.audioSession) navigator.audioSession.type = 'playback'; this.c = new C({ latencyHint: 'interactive' }); this.wire(); this.decode(); } catch (e) { console.warn('audio', e); this.c = null; return; } } if (this.c.state !== 'running') this.c.resume().catch(() => { });

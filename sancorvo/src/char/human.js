@@ -140,7 +140,7 @@ const plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 class HumanModel {
   static async load(name) {
     const m = new HumanModel(); m.name = name;
-    const pack = m.pack = await loadPack(dir + name + '.binz');
+    const pack = m.pack = await loadPack(dir + name + '.z.json');
     m.def = new RigDef(pack.h.bones); m.def.grips = (await (grips ??= loadJSON(base + 'grips.json').catch(() => ({}))))[name]; m.morphs = pack.h.morphs; m.hero = !!pack.h.hero; m.lash = pack.h.lash; m.hairLen = pack.h.hairLen;
     m.geo = {}; for (const k in pack.h.prims) m.geo[k] = geometry(pack, pack.h.prims[k], m.morphs); crease(m.geo, m.def); if (m.hero) tuck(m.geo);
     if (m.geo.hair && m.hero) m.geo.hair = shells(m.geo.hair, m.def, SHELLS); if (m.hero) { m.geo.solid = solid(m.geo); const h = m.geo.hair, n = h.index.count / SHELLS, I = []; for (const s of [0, 2, 4, 6]) for (let i = 0; i < n; i++) I.push(h.index.getX(s * n + i)); const q = m.geo.hairLow = new THREE.BufferGeometry(); for (const k in h.attributes) q.setAttribute(k, h.attributes[k]); q.setIndex(I); q.boundingSphere = h.boundingSphere; q.boundingBox = h.boundingBox; }

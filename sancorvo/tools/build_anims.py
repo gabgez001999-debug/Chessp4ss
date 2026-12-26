@@ -3,7 +3,7 @@
 Rotations are transferred as world-space deltas from the T-pose, so bone rolls never matter; root height is scaled by leg length.
 Loops are found automatically (best matching pose + velocity), closed by spreading the remaining error, and start at a left heel strike.
 """
-import sys, os, json, struct, zlib
+import base64, sys, os, json, struct, zlib
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mocap import Bvh, mat2quat, from_to
@@ -68,7 +68,7 @@ def slerp(a, b, t):
 class Target:
     """rest skeleton of one character pack"""
     def __init__(self, name='milo'):
-        d = zlib.decompress(open(HERE + f'/../assets/char/{name}.binz', 'rb').read(), -15); n = struct.unpack('<I', d[4:8])[0]; h = json.loads(d[8:8 + n]); self.b = h['bones']; self.i = {b['n']: k for k, b in enumerate(self.b)}
+        d = zlib.decompress(base64.b64decode(json.load(open(HERE + f'/../assets/char/{name}.z.json'))), -15); n = struct.unpack('<I', d[4:8])[0]; h = json.loads(d[8:8 + n]); self.b = h['bones']; self.i = {b['n']: k for k, b in enumerate(self.b)}
         self.h = np.array([b['h'] for b in self.b]); self.t = np.array([b['t'] for b in self.b])
 
     def d(self, n): k = self.i[n]; return self.t[k] - self.h[k]

@@ -30,7 +30,7 @@ class Clip {
   }
 }
 export async function loadClips() {
-  const p = await loadPack(base + 'anim/clips.binz'); BONES = p.h.bones; NB = BONES.length; HIP = p.h.hip;
+  const p = await loadPack(base + 'anim/clips.z.json'); BONES = p.h.bones; NB = BONES.length; HIP = p.h.hip;
   MASK.upper = BONES.map(b => UPPER.includes(b) ? 1 : b === 'spine1' ? .5 : 0); MASK.arms = BONES.map(b => /clav|arm|fore|hand/.test(b) ? 1 : 0); MASK.armL = BONES.map(b => /(clav|arm|fore|hand)L/.test(b) ? 1 : 0); MASK.armR = BONES.map(b => /(clav|arm|fore|hand)R/.test(b) ? 1 : 0);
   for (const k in p.h.clips) clips[k] = new Clip(k, p.h.clips[k], p.get(p.h.clips[k].d));
   return clips;
