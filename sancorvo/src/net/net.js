@@ -12,7 +12,7 @@ import { clips } from '../char/anim.js';
 import { G, mask, ALL } from '../phys/phys.js';
 import { clamp, wrap, rnd } from '../core/m.js';
 /** raise this whenever two versions could misunderstand each other */
-export const PROTO = 1; export { MAX };
+export const PROTO = 2; export { MAX };
 const now = () => performance.now(), IN = 165, OUT = 205, WLD = mask(ALL, G.WORLD), r3 = x => Math.round(x * 1000) / 1000, num = (x, lo = -2000, hi = 2000) => typeof x === 'number' && x >= lo && x <= hi ? x : NaN, vec = (a, lo, hi) => { if (!Array.isArray(a) || a.length < 3) return null; const o = { x: num(a[0], lo, hi), y: num(a[1], lo, hi), z: num(a[2], lo, hi) }; return Number.isFinite(o.x + o.y + o.z) ? o : null; }, arr = v => [r3(v.x), r3(v.y), r3(v.z)], isCar = e => !!e?.half;
 /** a name somebody typed, on this device or another: short, one line, nothing invisible */
 export const cleanName = s => [...String(s ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('');
@@ -43,7 +43,9 @@ export class Net {
   get host() { let b = this.t0, h = this.id; for (const P of this.peers.values()) if (P.ok && (P.born < b - 60 || Math.abs(P.born - b) <= 60 && P.id < h)) { b = P.born; h = P.id; } return h; }
   get lead() { return this.host === this.id; }
   come(id) { if (!this.peers.has(id)) this.peers.set(id, { id, h: hash(id), name: '', ok: false, min: Infinity, lt: 0, at: now(), asked: now() }); this.hello(id); }
-  hello(to, ask) { this.tell({ e: 'hi', q: ask ? 1 : 0, v: PROTO, n: this.name, a: this.ava, b: Math.round(now() - this.t0), on: this.ready ? 1 : 0 }, to); if (this.lead && this.ready) this.tell({ e: 'set', r: this.rules }, to); }
+  hello(to, ask) { this.tell({ e: 'hi', q: ask ? 1 : 0, v: PROTO, n: this.name, a: this.ava, b: Math.round(now() - this.t0), on: this.ready ? 1 : 0, m: this.mic ? 1 : 0 }, to); if (this.lead && this.ready) this.tell({ e: 'set', r: this.rules }, to); }
+  /** our microphone was switched on or off */
+  mike(on) { this.mic = on; this.box.push([0, { e: 'mic', on: on ? 1 : 0 }]); this.on.list?.(); }
   /** another figure or name from now on */
   redress(me) { this.name = cleanName(me.name) || 'Spieler'; this.ava = cleanLook(me.ava); this.hello(); }
   /** somebody is gone: what they looked after goes to whoever is closest */
@@ -135,6 +137,10 @@ export class Net {
   /** our bullet or fist met one of their cars */
   carHit(k, o) { const r = k.net; if (r) this.tell({ e: 'ch', n: r.n, ...o }, r.own); }
   emote(id) { this.tell({ e: 'em', i: id }); }
+  /** a photo was taken, with or without a flash */
+  snapped(f) { if (!this.far(this.g.player.pos)) this.tell({ e: 'ph', f: f ? 1 : 0 }); }
+  /** the lamp of a friend's telephone shines here too while ours is dark; the closest one wins */
+  beam(U, night) { let b = null, d = 45; const c = this.g.cam.position; for (const r of this.reps.values()) if (r.cell && r.lk > .02) { const e = r.cell.eye.distanceTo(c); if (e < d) { d = e; b = r; } } return !!b && b.beam(U, night); }
   onDeath(p, kind, by) { if (p === this.g.player) this.tell({ e: 'rip', by: by ? this.ref(by) : null, k: kind }); }
   /** skin of a puppet was hit: show it at once, let its owner decide what it does to them */
   hurt(p, dmg, { p: at, dir, bone, force = 0, kind = 'hit', by, silent } = {}) {
@@ -145,7 +151,7 @@ export class Net {
   died(r) { const p = r.p; if (r.told || !p) return; r.told = true; if (r.hitBy === this.g.player && now() - r.hitT < 6000) { this.g.hud?.hitmark?.(true); this.g.onDeath(p, r.hitK, r.hitBy); } }
   // ---------------------------------------------------------------- what they did
   got(id, m) {
-    const g = this.g, P = this.peers.get(id); if (!P || !m || typeof m !== 'object' || this.dead) return; if (m.e === 'hi') { if (m.q) this.hello(id); if (m.v !== PROTO) { if (!P.old) { P.old = true; this.on.old?.(cleanName(m.n) || 'Jemand', m.v > PROTO); } return; } const fresh = !P.ok, was = P.ava && JSON.stringify(P.ava); P.name = cleanName(m.n) || 'Spieler'; P.ava = cleanLook(m.a); P.born = now() - (num(m.b, 0, 1e9) || 0); P.ok = true; P.in = !!m.on; if (fresh) this.on.joined?.(P); else if (was !== JSON.stringify(P.ava)) this.rep(id, P.n)?.drop(); this.on.list?.(); return; } if (!P.ok) return; if (m.e === 'on') { P.in = true; this.on.list?.(); return; } if (m.e === 'set') { if (id === this.host) this.obey(m.r); return; } if (!this.ready) return; const r = Number.isInteger(m.n) ? this.rep(id, m.n) : null, p = r?.p, k = r?.k;
+    const g = this.g, P = this.peers.get(id); if (!P || !m || typeof m !== 'object' || this.dead) return; if (m.e === 'hi') { if (m.q) this.hello(id); if (m.v !== PROTO) { if (!P.old) { P.old = true; this.on.old?.(cleanName(m.n) || 'Jemand', m.v > PROTO); } return; } const fresh = !P.ok, was = P.ava && JSON.stringify(P.ava); P.name = cleanName(m.n) || 'Spieler'; P.ava = cleanLook(m.a); P.born = now() - (num(m.b, 0, 1e9) || 0); P.ok = true; P.in = !!m.on; P.mic = !!m.m; if (fresh) this.on.joined?.(P); else if (was !== JSON.stringify(P.ava)) this.rep(id, P.n)?.drop(); this.on.list?.(); return; } if (!P.ok) return; if (m.e === 'on') { P.in = true; this.on.list?.(); return; } if (m.e === 'mic') { P.mic = !!m.on; this.on.list?.(); return; } if (m.e === 'set') { if (id === this.host) this.obey(m.r); return; } if (!this.ready) return; const r = Number.isInteger(m.n) ? this.rep(id, m.n) : null, p = r?.p, k = r?.k;
     switch (m.e) {
       case 'sky': if (id === this.host) { const h = num(m.h, 0, 24), t = num(m.t, 0, 1e7), q = num(m.r, 0, 1); if (h >= 0 && Math.abs(h - g.hour) > .02) g.hour = h; if (q >= 0) g.rainT = q; g.rainN = 1e9; if (t >= 0) { const d = t + this.link.rtt(id) / 2000 - g.phys.t; g.phys.t += Math.abs(d) > 1.5 ? d : d * .2; } g.holdTime = !!m.z; } break;
       case 'act': if (p && !p.inCar && p.state !== 'rag' && clips[m.a] && m.o) { const o = {}; for (const c of ACT) if (Number.isFinite(num(m.o[c], -20, 60))) o[c] = m.o[c]; if (m.o.path) { o.path = m.o.path.slice(0, 8).map(([t, v]) => [clamp(+t || 0), vec(v)]); if (o.path.length < 2 || o.path.some(q => !q[1] || Math.hypot(q[1].x - p.pos.x, q[1].z - p.pos.z) > 9)) break; o.path[0][1] = { x: p.pos.x, y: p.pos.y, z: p.pos.z }; } const H = m.o.hands; if (Array.isArray(H) && H.length === 5 && H.every(x => Number.isFinite(num(x)))) o.hands = { x: H[0], y: H[1], z: H[2], nx: H[3], nz: H[4] }; o.one = !!m.o.one; o.free = !!m.o.free; if (p.state === 'swim') p.solid(true); p.yaw = num(m.y, -10, 10) || 0; p.act(m.a, o); r.far = 0; } break;
@@ -161,6 +167,7 @@ export class Net {
       case 'bo': { const a = vec(m.p); if (!a) break; g.explode(a, clamp(num(m.R, 1, 12) || 7, 1, 12), this.byRef(m.by), this.byRef(m.c), { net: true, it: Number.isInteger(m.it) ? m.it : undefined }); break; }
       case 'de': { const L = vec(m.L, -4, 4), d = vec(m.d, -1.5, 1.5), h = num(m.h, 0, 60); if (k && L && d && h && g.t - (k.dentT ?? -9) > .35) k.dented(L, d, h); break; }
       case 'em': if (typeof m.i === 'string') this.on.emote?.(P, m.i.slice(0, 16), this.rep(id, P.n)?.p); break;
+      case 'ph': { const q = this.rep(id, P.n), c = q?.cell; if (!c) break; g.audio?.shutter(c.eye); if (m.f) g.fx?.flash(c.lens, 0xfff4e4, 15, .16, 24); break; }
       case 'rip': { const by = this.byRef(m.by); this.on.rip?.(P, by === g.player ? this : by?.mate ? this.peers.get(by.mate) : null, m.k); break; }
       case 'go': r?.drop(); break; case 'gi': if (Array.isArray(m.L)) for (const n of m.L.slice(0, 6)) { const q = this.rep(id, n); if (!q || q.player) continue; if (m.to === this.id && (q.p || q.k)) this.adopt(q); else { q.stale = true; q.seen = now(); } } break;
       case 'cl': this.taken(P, m); break;

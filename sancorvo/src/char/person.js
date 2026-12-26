@@ -54,6 +54,7 @@ export class Person {
   walk(dt) {
     const w = this.want, v = this.vel, L = Math.hypot(w.x, w.z), sp = L > .01 ? w.speed * Math.min(1, L) : 0, tx = L > .01 ? w.x / L * sp : 0, tz = L > .01 ? w.z / L * sp : 0; const acc = this.grounded ? (sp > .1 ? 13 : 17) : 2.2, dx = tx - v.x, dz = tz - v.z, D = Math.hypot(dx, dz), k = D > 1e-4 ? Math.min(1, acc * dt / D) : 0; v.x += dx * k; v.z += dz * k; const lg = this.lunge; if (lg) { if ((lg.t -= dt) <= 0) this.lunge = null; else { v.x = lg.x; v.z = lg.z; } }
     const py = w.yaw ?? (sp > .15 ? Math.atan2(tx, tz) : null), oy = this.yaw; if (py !== null) this.yaw = wrap(this.yaw + clamp(wrap(py - this.yaw) * (1 - Math.exp(-(w.yaw !== null ? 18 : 9.5) * dt)), -9 * dt, 9 * dt)); this.turn = damp(this.turn, wrap(this.yaw - oy) / Math.max(dt, .004), 9, dt);
+    { const a = this.anim, f = Math.sin(this.yaw), h = Math.cos(this.yaw); this.stx = a.sx * h + a.sz * f; this.stz = a.sz * h - a.sx * f; a.sx = a.sz = 0; }
     if (this.grounded && v.y < 0) v.y = -1; v.y -= 9.81 * 1.35 * dt; if (this.player || this.exact) this.controller(dt); else this.cheap(dt); this.folk(); this.cars(dt); if (this.state !== 'foot' && this.state !== 'air') return;
     // water decides whether legs still help
     const wv = wave(this.pos.x, this.pos.z, this.phys.t, this._w ??= {}), dep = wv.y - this.pos.y; this.sub = clamp(dep / 1.7); if (dep > .15 && this.grounded) { const sl = clamp(1 - dep * .55, .3, 1); v.x *= lerp(1, sl, dt * 6); v.z *= lerp(1, sl, dt * 6); } this.deep = this.state === 'air' ? dep : damp(this.deep ?? dep, dep, 4, dt); this.wetT = (this.wetT ?? 9) + dt; if (dep > 1.30 && (this.deep > 1.36 && this.wetT > .6 || dep > 1.62) && this.pos.y < 1) { this.state = 'swim'; this.wetT = 0; this.surf = 0; this.dive = 0; this.top = wv.y; this.tilt = lerp(1.12, .12, smooth(.2, 1.4, Math.hypot(v.x, v.z))); this.g.onSplash?.(this.pos, Math.abs(this.fallV) * .5 + 1, this); this.anim.play('swim', { fade: .5, loop: true }); this.solid(false); return; }
@@ -62,7 +63,7 @@ export class Person {
     an.lean = damp(an.lean, clamp(-this.turn * S * .012, -.22, .22), 7, dt); an.leanF = damp(an.leanF, clamp((dx * f + dz * h) * .025, -.12, .16), 8, dt); an.crouch = damp(an.crouch, this.landK ?? 0, 16, dt); this.landK = Math.max(0, (this.landK ?? 0) - dt * 2.6);
   }
   controller(dt) {
-    const v = this.vel, p = this.pos; this.carry.set(0, 0, 0); if (this.grounded && this.floorBody) { const B = this.floorBody; if (B.isValid?.() !== false) { const lv = B.linvel(), av = B.angvel(), C = B.translation(), rx = p.x - C.x, rz = p.z - C.z; this.carry.set(lv.x + av.y * rz, 0, lv.z - av.y * rx); this.yaw += av.y * dt; } }
+    const v = this.vel, p = this.pos; this.carry.set(this.stx / dt, 0, this.stz / dt); if (this.grounded && this.floorBody) { const B = this.floorBody; if (B.isValid?.() !== false) { const lv = B.linvel(), av = B.angvel(), C = B.translation(), rx = p.x - C.x, rz = p.z - C.z; this.carry.x += lv.x + av.y * rz; this.carry.z += lv.z - av.y * rx; this.yaw += av.y * dt; } }
     const was = this.grounded, go = (x, z) => { ctrl.computeColliderMovement(this.col, { x, y: v.y * dt, z }, undefined, SOLID, c2 => c2.handle !== this.col.handle); return ctrl.computedMovement(); }; let hx = (v.x + this.carry.x) * dt, hz = (v.z + this.carry.z) * dt; const L = Math.hypot(hx, hz); let paid = 1; if (this.ahead > 0) { paid = 1 - Math.min(this.ahead / Math.max(L, 1e-5), .6); this.ahead = Math.max(0, this.ahead - L * .6); hx *= paid; hz *= paid; }
     // a round foot needs a hand's breadth to get over a kerb, more than one short frame gives it: take it straight towards the kerb, give it back over the next frames
     let m = go(hx, hz), g = ctrl.computedGrounded(), up = false; const l = L * paid, bx = hx - m.x, bz = hz - m.z, B = Math.hypot(bx, bz); if (was && l > 1e-5 && m.y < .04 && B > l * .08) { const s = .085 / B, n = go(hx + bx * s, hz + bz * s); if (n.y > .008 && (n.x * bx + n.z * bz) / B > .035) { m = n; g = ctrl.computedGrounded(); up = true; this.ahead = Math.max(0, Math.hypot(m.x, m.z) - l); } }
@@ -71,7 +72,7 @@ export class Person {
     this.after(g, was, dt);
   }
   cheap(dt) {
-    const v = this.vel, p = this.pos, was = this.grounded; p.x += v.x * dt; p.z += v.z * dt; p.y += v.y * dt; const h = ground(p.x, p.z, p.y + .6); let g = false; if (p.y <= h + (was ? .22 : .02)) { p.y = was ? damp(p.y, h, 24, dt) : h; g = true; }
+    const v = this.vel, p = this.pos, was = this.grounded; p.x += v.x * dt + this.stx; p.z += v.z * dt + this.stz; p.y += v.y * dt; const h = ground(p.x, p.z, p.y + .6); let g = false; if (p.y <= h + (was ? .22 : .02)) { p.y = was ? damp(p.y, h, 24, dt) : h; g = true; }
     if (this.lod < 2) { const n = this.phys.near(p.x, p.y + .9, p.z, mask(ALL, G.WORLD | G.PROP | G.VEH)); if (n && (n.inside || n.d < R) && n.tag?.kind !== 'ground') { let dx = p.x - n.x, dz = p.z - n.z; const l = Math.hypot(dx, dz) || 1; const s = n.inside ? -(l + R) : R - l; if (Math.abs(s) < 1.2) { p.x += dx / l * s; p.z += dz / l * s; } this.block = 1; } else this.block = 0; }
     this.body.setTranslation({ x: p.x, y: p.y + MID, z: p.z }, true); this.after(g, was, dt);
   }

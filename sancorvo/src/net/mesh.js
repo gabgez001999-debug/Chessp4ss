@@ -5,6 +5,9 @@ const SERVERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }];
 const enc = new TextEncoder(), dec = new TextDecoder(), now = () => performance.now();
 export const MAX = 8;
+const mono = t => { try { const c = RTCRtpReceiver.getCapabilities('audio').codecs.filter(c => /opus/i.test(c.mimeType)); if (c.length) t.setCodecPreferences(c); } catch { } return t; };
+/** nothing is sent while nobody speaks */
+const dtx = d => d.replace(/(a=fmtp:\d+ [^\r\n]*useinbandfec=1)(?![^\r\n]*usedtx)/g, '$1;usedtx=1');
 const gather = (pc, t) => new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); const f = () => { if (pc.iceGatheringState === 'complete') ok(); }; pc.addEventListener('icegatheringstatechange', f); setTimeout(ok, t); });
 export class Mesh {
   constructor(id, code, on, o = {}) { this.id = id; this.code = code; this.on = on; this.o = o; this.P = new Map(); this.t0 = now(); this.q = 0; this.hiT = 0; this.last = {}; this.kind = 'web'; }
@@ -30,19 +33,25 @@ export class Mesh {
   }
   // ---------------------------------------------------------------- the direct line
   pc(P) {
-    this.hang(P); const pc = P.pc = new RTCPeerConnection({ iceServers: this.o.ice ?? ICE }), n = P.n; P.ice.length = 0; P.out = []; P.told = false; pc.onicecandidate = e => { if (!e.candidate || P.pc !== pc) return; P.out.push(e.candidate.toJSON()); if (P.told && !P.outT) P.outT = setTimeout(() => { P.outT = 0; if (P.pc === pc && P.out.length) this.say({ t: 'ic', to: P.id, n, c: P.out.splice(0) }); }, 150); };
+    this.hang(P); const pc = P.pc = new RTCPeerConnection({ iceServers: this.o.ice ?? ICE, bundlePolicy: 'max-bundle' }), n = P.n; P.ice.length = 0; P.out = []; P.told = false; pc.onicecandidate = e => { if (!e.candidate || P.pc !== pc) return; P.out.push(e.candidate.toJSON()); if (P.told && !P.outT) P.outT = setTimeout(() => { P.outT = 0; if (P.pc === pc && P.out.length) this.say({ t: 'ic', to: P.id, n, c: P.out.splice(0) }); }, 150); };
     pc.onconnectionstatechange = () => { if (P.pc !== pc) return; const s = pc.connectionState; if (s === 'failed' || s === 'closed') this.lost(P); else if (s === 'disconnected') setTimeout(() => { if (P.pc === pc && pc.connectionState === 'disconnected') this.lost(P); }, 5000); }; clearTimeout(P.dial); P.dial = setTimeout(() => { if (P.pc === pc && !P.direct) this.lost(P); }, 14000); return pc;
   }
   chan(P, c) {
     c.binaryType = 'arraybuffer'; if (c.label === 'r') P.r = c; else P.u = c; c.onopen = () => { if (P.r === c && !P.direct) { P.direct = true; P.tries = 0; clearTimeout(P.dial); P.seen = now(); this.rise(P); } }; if (c.readyState === 'open') c.onopen(); c.onclose = () => { if (P.r === c) this.lost(P); };
     c.onmessage = e => { P.seen = now(); if (typeof e.data === 'string') { if (e.data.length > 1 << 16) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (m === 'bye') return this.drop(P); if (P.up) this.on.event(P.id, m); return; } const b = new Uint8Array(e.data); if (!b.length) return; if (b[0] === 250) { b[0] = 251; try { P.u?.send(b); } catch { } return; } if (b[0] === 251) { if (b.length === 9) { const r = now() - new DataView(b.buffer).getFloat64(1); if (r >= 0 && r < 5000) P.rtt = P.rtt > r ? r : P.rtt + (r - P.rtt) * .1; } return; } if (P.up) this.on.state(P.id, b[0], b.subarray(1)); };
   }
-  async call(P) { P.n++; P.next = now() + 4000; try { const pc = this.pc(P); this.chan(P, pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 })); this.chan(P, pc.createDataChannel('r')); await pc.setLocalDescription(await pc.createOffer()); await gather(pc, 900); if (P.pc !== pc) return; P.told = true; P.out.length = 0; this.say({ t: 'of', to: P.id, n: P.n, d: pc.localDescription.sdp }); } catch { this.lost(P); } }
+  async call(P) { P.n++; P.next = now() + 4000; try { const pc = this.pc(P); try { P.tx = mono(pc.addTransceiver('audio', { direction: 'sendrecv' })); this.sing(P); } catch { P.tx = null; } this.chan(P, pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 })); this.chan(P, pc.createDataChannel('r')); await pc.setLocalDescription(await pc.createOffer()); await gather(pc, 900); if (P.pc !== pc) return; P.told = true; P.out.length = 0; this.say({ t: 'of', to: P.id, n: P.n, d: dtx(pc.localDescription.sdp) }); } catch { this.lost(P); } }
   async answer(P, m) {
-    if (!(m.n > P.n) || this.id < P.id || this.ups + (P.up ? 0 : 1) >= MAX) return; P.n = m.n; try { const pc = this.pc(P); pc.ondatachannel = e => { if (P.pc === pc) this.chan(P, e.channel); }; await pc.setRemoteDescription({ type: 'offer', sdp: String(m.d) }); this.flush(P); await pc.setLocalDescription(await pc.createAnswer()); await gather(pc, 900); if (P.pc !== pc) return; P.told = true; P.out.length = 0; this.say({ t: 'an', to: P.id, n: P.n, d: pc.localDescription.sdp }); } catch { this.lost(P); }
+    if (!(m.n > P.n) || this.id < P.id || this.ups + (P.up ? 0 : 1) >= MAX) return; P.n = m.n; try { const pc = this.pc(P); pc.ondatachannel = e => { if (P.pc === pc) this.chan(P, e.channel); }; await pc.setRemoteDescription({ type: 'offer', sdp: String(m.d) }); const t = pc.getTransceivers?.().find(t => t.receiver.track?.kind === 'audio'); if (t) { t.direction = 'sendrecv'; P.tx = mono(t); this.sing(P); } this.flush(P); await pc.setLocalDescription(await pc.createAnswer()); await gather(pc, 900); if (P.pc !== pc) return; P.told = true; P.out.length = 0; this.say({ t: 'an', to: P.id, n: P.n, d: dtx(pc.localDescription.sdp) }); } catch { this.lost(P); }
   }
+  // a line for the voice is always laid, so nothing has to be agreed upon again when somebody picks up the microphone
+  /** what everybody hears from now on: a track, or null */
+  talk(t) { this.mic = t; for (const P of this.P.values()) this.sing(P); }
+  async sing(P) { const s = P.tx?.sender; if (!s) return; try { await s.replaceTrack(this.mic || null); if (!this.mic) return; const p = s.getParameters(); if (p.encodings?.length) { p.encodings[0].maxBitrate = 32000; await s.setParameters(p); } } catch { } }
+  /** their voice, if there is a direct line */
+  track(id) { const P = this.P.get(id); return P?.direct ? P.tx?.receiver.track || null : null; }
   flush(P) { if (!P.pc?.remoteDescription) return; for (const c of P.ice.splice(0)) P.pc.addIceCandidate(c).catch(() => { }); }
-  hang(P) { const pc = P.pc; clearTimeout(P.dial); clearTimeout(P.outT); P.outT = 0; P.pc = P.u = P.r = null; P.direct = false; if (pc) { pc.onicecandidate = pc.onconnectionstatechange = pc.ondatachannel = null; try { pc.close(); } catch { } } }
+  hang(P) { const pc = P.pc; clearTimeout(P.dial); clearTimeout(P.outT); P.outT = 0; P.pc = P.u = P.r = P.tx = null; P.direct = false; if (pc) { pc.onicecandidate = pc.onconnectionstatechange = pc.ondatachannel = null; try { pc.close(); } catch { } } }
   lost(P) { if (!P.pc) return; this.hang(P); P.tries++; P.next = now() + Math.min(60000, 1500 * 2 ** Math.min(P.tries, 6)); }
   rise(P) { if (P.up || this.ups + 1 >= MAX) return; P.up = true; this.on.peer(P.id, true); }
   drop(P) { this.hang(P); this.P.delete(P.id); if (P.up) { P.up = false; this.on.peer(P.id, false); } }

@@ -49,7 +49,7 @@ export class Folk {
   async make(l, s, o, x, y, z) {
     const g = this.g; this.busy = true; try {
       const mk = async (x, z, yaw) => { const m = FOLK[rnd() * 8 | 0], p = await g.person(m, { x, y, z, yaw, voice: rnd() * 2 | 0, style: m[0] === 'f' ? 'walk_f' : 'walk' }); p.civil = true; p.anim.idle = ['idle', 'idle2', 'idle3'][rnd() * 3 | 0]; return p; }; const r = rnd(), p = await mk(x, z, rnd() * 6.28);
-      if (r < .16) { const a = rnd() * 6.28, x2 = x + Math.sin(a) * 1.02, z2 = z + Math.cos(a) * 1.02, n = g.phys.near(x2, y + .9, z2, SOL); if (!(n && (n.inside || n.d < .35))) { const o2 = await mk(x2, z2, a + Math.PI), id = rnd() * 2 | 0; new Ped(g, p, l, s, { mode: 'chat', with: o2, role: true, pid: id }); new Ped(g, o2, l, s, { mode: 'chat', with: p, role: false, pid: id }); return; } }
+      if (r < .16) { const a = rnd() * 6.28, x2 = x + Math.sin(a) * 1.02, z2 = z + Math.cos(a) * 1.02, n = g.phys.near(x2, y + .9, z2, SOL); if (!(n && (n.inside || n.d < .35))) { const o2 = await mk(x2, z2, a + Math.PI), id = rnd() * 2 | 0; p.anim.idle = o2.anim.idle = 'idle'; new Ped(g, p, l, s, { mode: 'chat', with: o2, role: true, pid: id }); new Ped(g, o2, l, s, { mode: 'chat', with: p, role: false, pid: id }); return; } }
       new Ped(g, p, l, s, { o }); if (r > .86) phoneCall(p);
     } finally { this.busy = false; }
   }

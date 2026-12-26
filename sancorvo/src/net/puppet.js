@@ -6,7 +6,9 @@ import { Weapon, bullet, Rocket } from '../game/weapons.js';
 import { ground } from '../world/layout.js';
 import { G, mask, ALL } from '../phys/phys.js';
 import { clamp, damp, wrap, rnd } from '../core/m.js';
-import { S, MODELS, CARS, ARMS } from './snap.js';
+import { S, MODELS, CARS, ARMS, TEL } from './snap.js';
+import { Cell, phoneLamp } from '../char/held.js';
+import { MOOD } from '../char/anim.js';
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), now = () => performance.now();
 /** the longest we guess ahead when no news arrive, in seconds */
 const REACH = .5;
@@ -20,17 +22,25 @@ export class Puppet {
   async make() {
     if (this.busy || this.p) return; this.busy = true; const { net, s } = this, g = net.g; try {
       const P = this.peer, look = this.player ? P?.ava : null, k = s.car && net.byRef(s.car); if (s.car && s.st === S.seat && !k) return; const p = await g.person(look?.m && MODELS.includes(look.m) ? look.m : MODELS[s.m], { x: s.x, y: s.y, z: s.z, yaw: s.yaw, voice: s.voice, hero: undefined, name: this.player ? P?.name || '' : '' }); if (this.gone) { g.removePerson(p); return; }
-      if (look) p.human.dress?.(look.c); this.take(p); p.anim.idle = ['idle', 'idle2', 'idle3'][s.n % 3]; if (!p.hero && p.female) p.anim.style = p.gait = 'walk_f'; else if (!this.player) p.gait = 'walk';
+      if (look) p.human.dress?.(look.c); this.take(p); if (!p.hero && p.female) p.anim.style = p.gait = 'walk_f'; else if (!this.player) p.gait = 'walk';
       p.place(s.x, s.y, s.z, s.yaw); if (s.st === S.seat && k && !k.seat[s.seat]) p.sit(k, s.seat); else if (s.st === S.rag || s.st === S.dead) this.fall(); this.arm();
     } finally { this.busy = false; }
   }
   /** this figure moves as somebody else says from now on */
   take(p) { const { net, s } = this; this.p = p; p.net = this; p.keep = true; p.civil = false; p.brain = null; p.role = s.role || undefined; p.exact = true; p.hurt = (dmg, o = {}) => net.hurt(p, dmg, o); p.held?.drop(); if (this.player) { p.friend = !net.rules.pvp; p.mate = this.own; } p.hostile = s.role === 'goon'; }
   /** the gun (or fist) the owner has out */
-  arm() { const { p, s } = this, k = ARMS[s.arm]; if (!p || p.state === 'rag' || (p.weapon?.kind ?? '') === k) return; if (k === 'fist' && !this.player && !p.weapon) return; p.weapon?.dispose(); const w = new Weapon(this.net.g, p, k, 999); w.mag = 99; if (p.inCar) w.hide(true); }
+  arm() { const { p, s } = this, k = ARMS[s.arm]; if (!p || p.state === 'rag' || (p.weapon?.kind ?? '') === k) return; if (k === 'fist' && !this.player && !p.weapon) return; p.weapon?.dispose(); const w = new Weapon(this.net.g, p, k, 999); w.mag = 99; if (p.inCar || this.cell) w.hide(true); }
+  /** the telephone in their hand: at the chest, at the eye, at arm's length or at the ear, just as over there */
+  tel(dt) {
+    const { p, s } = this, g = this.net.g, m = TEL[s.tel || 0]; let c = this.cell; if (c && p.held !== c) { c.end(); c = this.cell = null; this.telT = g.t + .6; this.lk = 0; if (!p.inCar) p.weapon?.hide(false); p.face?.set(p.mood || {}); }
+    if (c && p.state !== 'foot' && p.state !== 'air') { c.end(); c.drop(); return; } if (!c) { if (!m || p.state !== 'foot' || p.busy || p.inCar || p.held || p.dead || g.t < (this.telT || 0)) return; p.weapon?.hide(true); if (p.weapon) p.weapon.want = false; c = this.cell = new Cell(p, phoneLamp()); c.pitch = s.tp; g.sfx?.('cloth', p.pos, .25); }
+    if (!m || c.back) { c.away(); this.lk = 0; } else { if (c.mode !== m) { p.face?.set(m === 'self' ? MOOD.smile : p.mood || {}); c.mode = m; } c.pitch = damp(c.pitch, s.tp, 14, dt); c.wide = s.wide; c.sign = m === 'self' ? s.sign : 0; this.lk = damp(this.lk || 0, s.lamp, 14, dt); } c.m.led.visible = this.lk > .3; const e = c.back ? null : c.sight || (c.mode === 'cam' ? c.eye : null); if (e) p.anim.look = e;
+  }
+  beam(U, night) { const { cell: c, s, p } = this, cam = c.mode === 'cam', y = cam ? s.yaw + (s.ey || 0) : p.yaw, k = cam ? Math.cos(s.tp) : 1; U.uBeam.value.set(c.eye.x, c.eye.y, c.eye.z, this.lk * (.16 + .34 * night)); U.uBeamD.value.set(Math.sin(y) * k, cam ? .06 - Math.sin(s.tp) : -.2, Math.cos(y) * k).normalize(); return true; }
   fall() { const { p, s } = this; if (s.st === S.dead) { this.net.died(this); p.dead = true; p.hp = 0; } p.vel.set(s.vx, s.vy, s.vz); if (p.state !== 'rag') p.ragdoll({ tone: s.st === S.dead ? .25 : .9 }); }
   update(dt) {
     const { p, s, net } = this, g = net.g; if (!p) return; if (p.gone) { this.p = null; return; } const L = lead(this.T), X = s.x + s.vx * L, Y = s.y + (s.st === S.air || s.st === S.rag ? 0 : s.vy * L), Z = s.z + s.vz * L, st = s.st, w = p.want, dx = X - p.pos.x, dy = Y - p.pos.y, dz = Z - p.pos.z, D = Math.hypot(dx, dz); this.d = D; p.max = 100; if (!p.dead) p.hp = Math.max(1, s.hp * 100); w.speed = 0; w.yaw = null; p.exact = this.player || p.cd < 50; p.under = false;
+    if (this.cell && (st !== S.foot || p.state !== 'foot' || p.dead)) this.tel(dt);
     if (p.dead && st !== S.dead) { this.drop(); return; }   // up again somewhere else: a new body is built from the next word
     if (st === S.rag || st === S.dead) { if (p.inCar && st === S.rag && !p.ent && (this.off += dt) < .4) return; this.off = 0; if (p.state !== 'rag' || st === S.dead && !p.dead) { if (p.state === 'rag') { this.net.died(this); p.dead = true; p.hp = 0; p.rag.dead = true; } else this.fall(); } this.drag(dt, X, Y, Z, L); return; }
     if (p.state === 'rag') { p.rag.stay = 99; if (g.t < this.fallT) return; if (p.rag.t > .5) { p.getUp(); this.off = 0; } return; }
@@ -39,6 +49,7 @@ export class Puppet {
     if (st === S.enter) { if (p.state !== 'enter' && p.state === 'foot' && (this.off += dt) > .35) { const k = net.byRef(s.car); this.off = 0; if (k) p.enter(k, s.seat); } if (p.state === 'enter') { this.far = D > 5 ? this.far + dt : 0; if (this.far > 1.5) { p.cancelEnter(); this.jump(X, Y, Z); } return; } } else if (p.state === 'enter') { if ((this.off += dt) > .8) { p.cancelEnter(); this.off = 0; } return; } else this.off = 0;
     this.arm(); const h = p.weapon; if (h) { h.want = !!s.at; if (s.at) { h.at.x = damp(h.at.x, s.at.x, h.at.lengthSq() ? 22 : 999, dt); h.at.y = damp(h.at.y, s.at.y, h.at.lengthSq() ? 22 : 999, dt); h.at.z = damp(h.at.z, s.at.z, h.at.lengthSq() ? 22 : 999, dt); } }
     if (s.low) p.landK = .92; if (this.player && s.ey !== undefined) { const y = s.ey + s.yaw; p.anim.look = s.at ? h?.at : Math.abs(s.ey) < 1.5 ? (this.eye ??= V()).set(p.pos.x + Math.sin(y) * 9, p.pos.y + 1.5 - Math.sin(s.ep) * 9, p.pos.z + Math.cos(y) * 9) : null; }
+    if (this.player && p.state === 'foot' && st === S.foot) this.tel(dt);
     if (p.state === 'act') { this.far = D > 3.5 ? this.far + dt : 0; if (this.far > .8 && !p.actD?.ladder) { p.actD = null; p.anim.release('L'); p.anim.release('R'); p.state = 'foot'; this.jump(X, Y, Z); } return; }
     const wet = p.state === 'swim'; p.wantDown = wet && !!s.dive && dy < -.12; p.wantUp = wet && s.dive && dy > .12 ? .2 : 0; p.dive = wet ? p.dive : 0;
     // how far behind are we? a little is made up on the way, a lot by a jump nobody sees coming anyway

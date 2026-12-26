@@ -13,7 +13,7 @@ export class Held {
   attach() { const r = this.p.human.rig, i = r.i('hand' + this.s) * 4, j = r.i('mi1' + this.s) * 3, F = this.p.human.model.def.hand[this.s]; q.set(r.wq[i], r.wq[i + 1], r.wq[i + 2], r.wq[i + 3]).multiply(q2.fromArray(F.q)); b.set(0, this.p.anim.hands[this.s].pose?.lift || 0, 0).applyQuaternion(q); this.m.matrix.compose(a.set(r.wp[j], r.wp[j + 1], r.wp[j + 2]).add(b), q, one); this.after?.(q); this.m.matrixWorldNeedsUpdate = true; }
   drop() { this.m.removeFromParent(); this.end?.(); if (this.p.held === this) { this.p.held = null; if (this.p.anim.hold === this.fn) this.p.anim.hold = null; this.p.anim.release(this.s, 7); } }
 }
-const PC = [.01, .027, .002], TURN = .55, L0 = V();   // the phone lies slanted across the palm: fingers = .52 long axis + .85 (palm x long axis)
+const PC = [.01, .027, .002], TURN = .55, F1 = -Math.cos(TURN) * .055, F3 = Math.sin(TURN) * .055, L0 = V();   // the phone lies slanted across the palm: fingers = .52 long axis + .85 (palm x long axis)
 let geo = null, mats = null;
 const round = (w, h, r) => { const s = new THREE.Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); return s; };
 /** a telephone, 148 x 72 x 9 mm, screen away from the palm */
@@ -39,8 +39,12 @@ export function phoneLook(p) {
   const h = p.held?.m.screen ? p.held : new Held(p, 'R', phoneMesh()), rig = p.human.rig, i = rig.i('chest'); h.fn = () => { a.set(-.06, rig.wp[i * 3 + 1] - .02, rig.wp[i * 3 + 2] + .33); const g = p.human.group; b.set(.18, .55, -.82).normalize(); c.set(0, 1, 0).addScaledVector(b, -b.y).normalize(); c.multiplyScalar(.5227).add(L0.crossVectors(b, c).multiplyScalar(.8525 / .5227)).normalize(); a.applyQuaternion(g.quaternion).add(g.position); b.applyQuaternion(g.quaternion); c.applyQuaternion(g.quaternion); p.anim.reach('R', a, gripQuat(b, c, q2), { off: PC, pose: grip(p.human.model.def, 'R', 'phone'), speed: 7 }); (h.eye ??= V()).copy(a); p.anim.look = h.eye; }; p.anim.hold = h.fn; return h;
 }
 
+let led = null;
+/** the same telephone in the hand of somebody else, with a little lamp on its back */
+export function phoneLamp() { const m = phoneMesh(); led ??= [new THREE.CircleGeometry(.0042, 12).rotateX(Math.PI / 2).translate(PC[0] + F1, PC[1] - .0049, PC[2] + F3), patch(new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2dc, emissiveIntensity: 9 }), { key: 'gun0' })]; const l = m.led = new THREE.Mesh(...led); l.matrixAutoUpdate = false; l.frustumCulled = false; l.visible = false; m.add(l); return m; }
+
 // ---------------------------------------------------------------- the telephone you play with
-const LOOKW = mask(ALL, G.WORLD | G.PROP | G.VEH | G.CHAR | G.RAG), F1 = -Math.cos(TURN) * .055, F3 = Math.sin(TURN) * .055, u0 = V(), v0 = V(); let pane = null, picM = null;
+const LOOKW = mask(ALL, G.WORLD | G.PROP | G.VEH | G.CHAR | G.RAG), u0 = V(), v0 = V(); let pane = null, picM = null;
 /** the picture on the glass, u to the right, v to the top of the phone; one for the only phone that is ever looked at */
 export function cellScreen() {
   if (!pane) { pane = new THREE.ShapeGeometry(round(.140, .064, .008), 5); const P = pane.attributes.position, T = pane.attributes.uv; for (let i = 0; i < P.count; i++) T.setXY(i, .5 + P.getY(i) / .064, .5 - P.getX(i) / .140); pane.rotateX(-Math.PI / 2).translate(0, .00456, 0).rotateY(TURN).translate(...PC); const cv = document.createElement('canvas'); cv.width = 128; cv.height = 280; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; picM = patch(new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: .08, metalness: 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .85 }), { key: 'tel' }); picM.userData = { cv, t }; }
@@ -49,7 +53,7 @@ export function cellScreen() {
 /** out of the pocket, in front of the chest, up to the eye, at arm's length, to the ear, and back into the pocket.
     mode: look | cam | self | call | pocket. pitch: where the camera is tilted; wide: held crosswise; sign: what the free hand does in a selfie (1 peace, 2 thumb up, 3 wave) */
 export class Cell extends Held {
-  constructor(p) { super(p, 'R', cellScreen()); this.mode = 'look'; this.age = 0; this.back = 0; this.pitch = 0; this.wide = false; this.sign = 0; this.tapT = 0; this.t = 0; this.room = .4; this.eye = V(); this.lens = V(); this.face = V(); this.half = [.6, .8]; this.m.visible = false; const cv = this.m.screen.material.userData; this.pic = cv; p.anim.hold = this.fn = dt => this.pose(dt); }
+  constructor(p, mesh = cellScreen()) { super(p, 'R', mesh); this.tel = true; this.lamp = 0; this.mode = 'look'; this.age = 0; this.back = 0; this.pitch = 0; this.wide = false; this.sign = 0; this.tapT = 0; this.t = 0; this.room = .4; this.eye = V(); this.lens = V(); this.face = V(); this.half = [.6, .8]; this.m.visible = false; const cv = this.m.screen.material.userData; this.pic = cv; p.anim.hold = this.fn = dt => this.pose(dt); }
   tap() { this.tapT = .15; }
   /** what he looks at: the glass, once it is in front of him */
   get sight() { return this.pm === 'look' && this.mt > .2 ? this.eye : this.pm === 'self' && this.mt > .2 ? this.lens : null; }

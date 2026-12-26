@@ -42,7 +42,7 @@ export class Phone {
   // ---------------------------------------------------------------- every frame
   update(dt) {
     this.t += dt; const g = this.g, p = this.p; this.calls.update(dt); if (!this.on) { this.ui.update(dt); return; } if (!p || p.dead || g.cine?.on || g.control.lock || p.state !== 'foot' && !p.inCar || !p.inCar && !this.cell || p.inCar && this.cell) { const sw = p?.inCar || p?.state === 'swim' || p?.state === 'rag' || g.cine?.on || p?.dead; this.close(!!sw); this.ui.update(dt); return; }
-    const c = this.cell; if (c && p.held !== c) { this.cell = null; this.close(true); return; } if (c) { c.mode = this.cam.on ? this.cam.front ? 'self' : 'cam' : this.calls.live ? 'call' : 'look'; this.cam.update(dt); } this.lk = damp(this.lk, this.light ? 1 : 0, 14, dt); this.ui.update(dt);
+    const c = this.cell; if (c && p.held !== c) { this.cell = null; this.close(true); return; } if (c) { c.lamp = this.light ? 1 : 0; c.mode = this.cam.on ? this.cam.front ? 'self' : 'cam' : this.calls.live ? 'call' : 'look'; this.cam.update(dt); } this.lk = damp(this.lk, this.light ? 1 : 0, 14, dt); this.ui.update(dt);
   }
   /** where the little lamp shines: from the back of the phone, along his way */
   beam(U, night) { const c = this.cell; if (!c || this.lk < .02) return false; const D = this.cam.on && !this.cam.front ? this.cam.dir : null; U.uBeam.value.set(c.eye.x, c.eye.y, c.eye.z, this.lk * (.16 + .34 * night)); if (D) U.uBeamD.value.set(D.x, D.y + .06, D.z).normalize(); else { const y = this.p.yaw; U.uBeamD.value.set(Math.sin(y), -.20, Math.cos(y)).normalize(); } return true; }

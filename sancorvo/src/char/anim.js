@@ -59,7 +59,7 @@ export class Animator {
   constructor(human, { style = 'walk', seed = rnd() * 1000 } = {}) {
     this.h = human; this.rig = human.rig; this.def = human.model.def; this.map = Int16Array.from(BONES, b => this.def.idx[b]); this.k = this.def.hipH / HIP; this.style = style; this.seed = seed; this.armOut = (ROOM[human.model.name] || 0) * Math.PI / 180;
     this.base = new Pose(); this.tmp = new Pose(); this.out = new Pose(); this.phase = rnd(); this.idleT = rnd() * 5; this.idle = 'idle'; this.speed = 0; this.acts = []; this.lookW = 0; this.lookT = new THREE.Vector3(0, 1.6, 5); this.look = null; this.lookYaw = 0; this.lookPitch = 0;
-    this.aim = null; this.aimW = 0; this.aimYaw = 0; this.aimPitch = 0; this.lean = 0; this.leanF = 0; this.hands = { L: new HandGoal(), R: new HandGoal() }; this.time = 0; this.footY = [0, 0]; this.drop = 0; this.ground = null; this.onStep = null; this.crouch = 0; this.extra = null; this.breath = 1; this.eye = { y: 0, p: 0, t: 0, ty: 0, tp: 0 }; this.stagger = new Float32Array(3); this.sway = 0; this.legYaw = 0;
+    this.aim = null; this.aimW = 0; this.aimYaw = 0; this.aimPitch = 0; this.lean = 0; this.leanF = 0; this.hands = { L: new HandGoal(), R: new HandGoal() }; this.time = 0; this.footY = [0, 0]; this.drop = 0; this.ground = null; this.onStep = null; this.crouch = 0; this.extra = null; this.breath = 1; this.eye = { y: 0, p: 0, t: 0, ty: 0, tp: 0 }; this.stagger = new Float32Array(3); this.sway = 0; this.legYaw = 0; this.anc = {}; this.sx = this.sz = 0;
   }
   i(n) { return this.def.idx[n]; }
   /**
@@ -74,7 +74,9 @@ export class Animator {
   playing(name) { return this.acts.some(a => a.name === name && !a.stop); }
 
   /** standing around: the plain idle only breathes and shifts weight; its scratching gesture would come back every four seconds */
-  still(n, t, out) { return clips[n].sample(n === 'idle' ? .72 + .62 * Math.sin(t * .85) : t, out); }
+  still(n, t, out) { clips[n].sample(n === 'idle' ? .72 + .62 * Math.sin(t * .85) : t, out); if (n !== 'idle') this.shift(this.anc[n] ??= {}, out.r); return out; }
+  /** who steps about on the spot takes the whole person along (sx, sz: metres this frame, in the figure's own directions), so the body never leaves its collider */
+  shift(A, r, w = 1) { if (!(this.time - A.t < .4)) { A.x = r[0]; A.z = r[2]; } A.t = this.time; const x = r[0] - A.x, z = r[2] - A.z, e = Math.hypot(x, z); if (e > .07) { const k = 1 - .07 / e; A.x += x * k; A.z += z * k; this.sx += x * k * w * this.k; this.sz += z * k * w * this.k; } r[0] -= A.x; r[2] -= A.z; }
   loco(dt) {
     const s = this.speed, B = this.base, T = this.tmp, run = clips.run, jog = clips.jog, walk = clips[this.style];
     // two neighbouring gaits share one phase, so feet never fight each other
@@ -84,17 +86,16 @@ export class Animator {
     if (this.onStep && s > .3) { if (this.phase < p0) this.onStep('L', s); if (p0 < .5 && this.phase >= .5) this.onStep('R', s); }
     this.idleT += dt;
     if (a) { a.sample(this.phase * a.dur, B); if (u > 0) { b.sample(this.phase * b.dur, T); B.mix(T, u); } }
-    else { this.still(this.idle, this.idleT, B); if (u > 0) { b.sample(this.phase * b.dur, T); B.mix(T, u); } }
-    if (this.idleTo && this.idleTo !== this.idle) { this.idleW = (this.idleW || 0) + dt * 2; this.still(this.idleTo, this.idleT, T); if (!a) B.mix(T, ease(clamp(this.idleW)) * (1 - u)); if (this.idleW >= 1) { this.idle = this.idleTo; this.idleW = 0; } }
+    else { this.still(this.idle, this.idleT, B); this.sx *= 1 - u; this.sz *= 1 - u; if (u > 0) { b.sample(this.phase * b.dur, T); B.mix(T, u); } }
   }
 
   update(dt) {
-    this.time += dt; const { rig, base: B, tmp: T, def } = this, lq = rig.lq; if (!this.noLoco) this.loco(dt);
+    this.time += dt; this.sx = this.sz = 0; const { rig, base: B, tmp: T, def } = this, lq = rig.lq; if (!this.noLoco) this.loco(dt);
     for (let i = 0; i < this.acts.length; i++) {
       const a = this.acts[i]; a.t += dt * a.rate; const past = !a.loop && a.t >= a.to;
       if (past && !a.done) { a.done = true; a.end?.(); if (!a.hold) a.stop = true; }
       a.w = a.stop ? a.w - dt / Math.max(a.out, .01) : Math.min(a.tw, a.w + dt / Math.max(a.fade, .001)); if (a.w <= 0 && a.stop) { this.acts.splice(i--, 1); continue; }
-      a.c.sample(a.loop ? a.t : Math.min(a.t, a.to), T); if (a.root) { T.r[0] = T.r[2] = 0; } if (a.flat) T.r[1] = HIP; B.mix(T, ease(clamp(a.w)), a.mask);
+      a.c.sample(a.loop ? a.t : Math.min(a.t, a.to), T); if (a.root) { T.r[0] = T.r[2] = 0; } else if (a.loop && !a.mask) { const k = ease(clamp(a.w)); this.sx *= 1 - k; this.sz *= 1 - k; this.shift(a.an ??= {}, T.r, k); } if (a.flat) T.r[1] = HIP; B.mix(T, ease(clamp(a.w)), a.mask);
     }
     this.extra?.(B, dt);
     const m = this.map; for (let i = 0; i < NB; i++) { const o = m[i] * 4, s = i * 4; lq[o] = B.q[s]; lq[o + 1] = B.q[s + 1]; lq[o + 2] = B.q[s + 2]; lq[o + 3] = B.q[s + 3]; }
@@ -203,12 +204,14 @@ export function gripQuat(palm, fingers, out = new THREE.Quaternion()) {
 
 /** Blinks, expressions and lip-sync. */
 export class Face {
-  constructor(human) { this.h = human; this.on = human.model.morphs.length > 0; this.mood = {}; this.cur = {}; this.blink = 1 + rnd() * 3; this.b = 0; this.lip = null; this.lipT = 0; this.amt = 1; this.shut = 0; }
+  constructor(human) { this.h = human; this.on = human.model.morphs.length > 0; this.mood = {}; this.cur = {}; this.blink = 1 + rnd() * 3; this.b = 0; this.lip = null; this.lipT = 0; this.amt = 1; this.shut = 0; this.vol = 0; this.vt = 0; }
   /** track = {fps, names, d:[frames][..]} , clock() returns seconds into the line */
   speak(track, clock) { this.lip = track; this.clock = clock; }
   update(dt) {
     if (!this.on) return; const F = this.h.face, n = this.h.model.morphs, c = this.cur; let talking = 0; const L = {};
     if (this.lip) { const t = this.clock() * this.lip.fps, i = Math.floor(t), u = t - i, d = this.lip.d; if (i >= d.length - 1) this.lip = null; else if (i >= 0) { this.lip.names.forEach((k, j) => { L[k] = (d[i][j] * (1 - u) + d[i + 1][j] * u) * this.amt; }); talking = 1; } }
+    // somebody speaks through this face right now: only how loud is known, so the lips make up the rest
+    if (!talking && this.vol > .05) { const v = Math.min(1, this.vol), t = this.vt += dt * (.7 + v * .6), w = Math.sin(t * 8.3) + Math.sin(t * 13.1 + 1) * .7; L.jaw = v * (.55 + .25 * Math.sin(t * 17)); L.part = v * .5; L.wide = v * clamp(w * .35); L.pucker = v * clamp(-w * .32); L.funnel = v * clamp(-w * .2); talking = v; }
     this.blink -= dt; if (this.blink < 0) { this.b = .17; this.blink = rnd() < .15 ? .28 : 1.6 + rnd() * 3.6; } this.b = Math.max(0, this.b - dt); const bl = Math.max(this.b > 0 ? Math.sin(clamp(1 - this.b / .17) * Math.PI) : 0, this.shut);
     for (const k of n) { const m = this.mood[k] || 0; c[k] = damp(c[k] || 0, m, 7, dt); const l = L[k] || 0; F[k] = clamp(c[k] * (k === 'smile' || k === 'frown' ? 1 - talking * .35 : 1) + l, 0, 1.15); }
     { const j = F.jaw, s = F.scream; F.jaw = Math.min(j * .62, .60 - s * .22); F.wide = Math.min(F.wide, .75); const q = F.pucker + F.funnel; if (q > .8) { F.pucker *= .8 / q; F.funnel *= .8 / q; } }   // nobody unhinges the jaw to speak
