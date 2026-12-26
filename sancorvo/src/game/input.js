@@ -1,6 +1,6 @@
 // Keyboard, mouse, gamepad and touch, folded into one set of values.
 import { clamp } from '../core/m.js';
-const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', AltLeft: 'walk', Space: 'jump', KeyF: 'enter', KeyE: 'enter', Enter: 'ok', KeyR: 'reload', KeyQ: 'fire', KeyH: 'horn', KeyT: 'radio', KeyV: 'cam', KeyM: 'map', KeyC: 'back', KeyX: 'dive', KeyL: 'lights', Escape: 'pause', KeyP: 'pause', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', Digit4: 'w3', Digit5: 'w4', Tab: 'next', KeyG: 'next', KeyK: 'rec', KeyN: 'phone' };
+const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'sprint', ShiftRight: 'sprint', AltLeft: 'walk', Space: 'jump', KeyF: 'enter', KeyE: 'enter', Enter: 'ok', KeyR: 'reload', KeyQ: 'fire', KeyH: 'horn', KeyT: 'radio', KeyV: 'cam', KeyM: 'map', KeyC: 'back', KeyX: 'dive', KeyL: 'lights', Escape: 'pause', KeyP: 'pause', Digit1: 'w0', Digit2: 'w1', Digit3: 'w2', Digit4: 'w3', Digit5: 'w4', Tab: 'next', KeyG: 'next', KeyK: 'rec', KeyN: 'phone', KeyB: 'say' };
 const PAD = { 0: 'jump', 1: 'fire', 2: 'reload', 3: 'enter', 4: 'next', 5: 'hand', 8: 'cam', 9: 'pause', 10: 'sprint', 11: 'back', 12: 'map', 13: 'lights', 14: 'radio', 15: 'horn' };
 export class Input {
   constructor(el, g) {
@@ -12,7 +12,9 @@ export class Input {
   lock() { try { const p = this.el.requestPointerLock?.(); p?.catch?.(() => { this.free = true; }); } catch { this.free = true; } }
   unlock() { try { document.exitPointerLock?.(); } catch { } }
   down(a) { return !!this.b[a]; }
+  /** while a menu lies over a town that keeps running (online), nothing gets through */
   poll(dt) {
+    if (this.mute) { this.flush(); this.mx = this.my = this.lx = this.ly = this.thr = this.brk = this.st = this.wheel = 0; this.b = {}; return; }
     const k = this.k, t = this.t, b = {}; let mx = (k.right ? 1 : 0) - (k.left ? 1 : 0), my = (k.up ? 1 : 0) - (k.down ? 1 : 0), lx = this.dx * .0023 * this.sens, ly = this.dy * .0023 * this.sens * this.inv, thr = k.up ? 1 : 0, brk = k.down ? 1 : 0, st = mx, an = false; this.dx = this.dy = 0; for (const a in k) if (k[a]) b[a] = 1; b.hand = b.jump; this.analog = false;
     const P = [...(navigator.getGamepads?.() || [])].find(p => p && p.connected && p.mapping === 'standard'); if (P) { const dz = v => Math.abs(v) < .16 ? 0 : (v - Math.sign(v) * .16) / .84, x = dz(P.axes[0]), y = dz(P.axes[1]), u = dz(P.axes[2]), v = dz(P.axes[3]); const R = P.buttons[7]?.value || 0, L = P.buttons[6]?.value || 0; let any = Math.hypot(x, y, u, v) > .1 || R > .2 || L > .2; for (const i in PAD) if (P.buttons[i]?.pressed) { b[PAD[i]] = 1; any = true; } if (any) this.use('pad'); if (this.mode === 'pad') { if (x || y) { mx = x; my = -y; st = x; this.analog = true; } lx += u * Math.abs(u) * 3.2 * dt * this.sens; ly += v * Math.abs(v) * 2.2 * dt * this.sens * this.inv; thr = Math.max(thr, R); brk = Math.max(brk, L); if (R > .5) b.trig = 1; if (L > .4) b.aim = 1; if (b.hand) b.brakeh = 1; } }
     if (this.mode === 'touch') { mx = t.mx; my = t.my; st = t.st; thr = t.thr; brk = t.brk; lx += t.dx * .0052 * this.sens; ly += t.dy * .0045 * this.sens * this.inv; t.dx = t.dy = 0; this.analog = true; for (const a in t.b) if (t.b[a]) b[a] = 1; }

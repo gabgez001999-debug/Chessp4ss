@@ -25,8 +25,8 @@ P.setPost = function () { this.anim.post = dt => this.ent ? this.ent.pose(dt) : 
 // ---- getting in
 /** walk to the door and do the whole thing by hand. The own door first; if that one is blocked, the other one, and slide across */
 P.enter = function (car, s, done) {
-  if (this.state !== 'foot' || car.wrecked) return false; const seat = car.cab ? -1 : this.player ? 1 : s ?? car.side(this.pos); let door = Math.sign(seat), lim = car.access(door, this); if (!lim) { lim = !car.seat[-seat] && !car.seat[seat] ? car.access(-door, this) : 0; door = -door; } if (!lim) { if (this.player) this.g.hud?.tip?.('Hier ist kein Platz zum Einsteigen.', 2.5); return false; }
-  this.busy = true; this.going = { car, door, lim, s: seat, t: 0, done, ph: 0 }; this.state = 'enter'; return true;
+  if (this.state !== 'foot' || car.wrecked) return false; const seat = car.cab ? -1 : s ?? (this.player ? 1 : car.side(this.pos)); let door = Math.sign(seat), lim = car.access(door, this); if (!lim) { lim = !car.seat[-seat] && !car.seat[seat] ? car.access(-door, this) : 0; door = -door; } if (!lim) { if (this.player) this.g.hud?.tip?.('Hier ist kein Platz zum Einsteigen.', 2.5); return false; }
+  this.busy = true; this.going = { car, door, lim, s: seat, t: 0, done, ph: 0 }; this.state = 'enter'; this.g.net?.entering(this, car, seat); return true;
 };
 P.cancelEnter = function () { if (this.state === 'enter' && this.going?.ph === 0) { this.state = 'foot'; this.busy = false; this.going = null; return true; } return false; };
 const base = P.update; P.update = function (dt) { if (this.going && this.state !== 'enter') { if (this.state === 'foot') this.state = 'enter'; else if (this.state !== 'air') { this.going = null; this.busy = false; } } if (this.state === 'enter') this.entering(dt); base.call(this, dt); };   // knocked over or in the water on the way: forget about the car
@@ -42,7 +42,7 @@ P.entering = function (dt) {
 /** from here on every hand and foot has its place */
 P.board = function () {
   const g = this.going, car = g.car; this.going = null; const seat = Math.sign(g.s) === g.door ? g.s : -g.s, was = car.seat[seat]; const rate = this.hurry ?? (this.player ? 1.12 : 1); this.anim.freeze(.24);
-  this.sit(car, seat); if (seat === 1) car.driver = null; this.busy = true; const at = car.doors[g.door > 0 ? 1 : 2] * MAX > .8 ? .30 : 0; this.ent = new Ride(this, car, seat, g.door, { lim: g.lim, rate, at }); if (at) this.ent.holds = this.ent.holds.filter(h => h.k === 'bar'); if (was && was !== this) this.ent.J = new Jack(this.ent, was); this.ent.done = g.done; this.ent.to = g.s;
+  this.sit(car, seat); if (seat === 1) car.driver = null; this.g.net?.boarding(this, car, g.s, was && was !== this ? was : null); this.busy = true; const at = car.doors[g.door > 0 ? 1 : 2] * MAX > .8 ? .30 : 0; this.ent = new Ride(this, car, seat, g.door, { lim: g.lim, rate, at }); if (at) this.ent.holds = this.ent.holds.filter(h => h.k === 'bar'); if (was && was !== this) this.ent.J = new Jack(this.ent, was); this.ent.done = g.done; this.ent.to = g.s;
 };
 /** in the seat: slide across if it is the wrong one, else take over */
 P.arrive = function (E) { const car = this.inCar; if (E.to !== undefined && E.to !== this.seatS) { this.slide(E.to, () => this.arrive({ done: E.done })); return; } this.ent = null; this.busy = false; if (this.seatS === 1) { car.driver = this; if (!car.engOn && car.hp > 0) { car.engOn = true; this.g.onEngine?.(car, true); } } E.done?.(); this.g.onEntered?.(this, car); };
@@ -85,7 +85,7 @@ P.leave = function (force) {
   if (force) { const half = E?.outside, h = E?.hips, p = half ? { x: h.x, y: h.y - 1, z: h.z } : car.doorPoint(door, {}); this.unseat(); this.state = 'foot'; this.pos.set(p.x, Math.max(p.y, ground(p.x, p.z, p.y + 1)), p.z); this.vel.set(car.v.x, car.v.y, car.v.z); this.human.group.rotation.set(0, this.yaw, 0); this.solid(true); return true; } if (E) return false;
   const wet = car.sub > .35, fast = car.speed > 6; if (car.up.y < .4 || wet) { if (wet) { this.unseat(); const w = car.toWorld(door * (car.h.dim[0] / 2 + .5), car.h.dim[1] + .1, 0, {}); this.place(w.x, w.y, w.z, this.yaw); this.state = 'swim'; this.dive = 1; this.wantUp = .8; this.solid(false); this.anim.play('dive', { loop: true, fade: .3 }); car.open = true; return true; } this.leave(true); this.vel.set(car.v.x + car.left.x * door * 2, .8, car.v.z + car.left.z * door * 2); car.doorT[door > 0 ? 1 : 2] = .8; return true; }
   let lim = car.access(door, this); if (!lim) { const n = car.seat[-s] ? 0 : car.access(-door, this); if (n && !fast) { this.slide(-s, () => { this.ent = null; this.leave(); }); return true; } if (this.player) this.g.hud?.tip?.('Hier ist kein Platz zum Aussteigen.', 2.5); return false; }
-  car.throttle = 0; car.brake = 0; this.busy = true; if (this.seatS === 1 && fast) car.driver = null; this.ent = new Ride(this, car, s, door, { out: true, lim, rate: fast ? 2.1 : this.hurry ?? (this.player ? 1.12 : 1), dive: fast }); this.g.onLeaving?.(this, car); return true;
+  car.throttle = 0; car.brake = 0; this.busy = true; if (this.seatS === 1 && fast) car.driver = null; this.ent = new Ride(this, car, s, door, { out: true, lim, rate: fast ? 2.1 : this.hurry ?? (this.player ? 1.12 : 1), dive: fast }); this.g.onLeaving?.(this, car); this.g.net?.leaving(this); return true;
 };
 /** both shoes on the ground: the body belongs to the street again */
 P.stand = function (E) {
