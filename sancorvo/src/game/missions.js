@@ -64,7 +64,7 @@ export class Run {
 export class Buddy {
   constructor(g, p) { this.g = g; this.p = p; p.brain = this; p.keep = p.friend = p.god = true; p.civil = false; this.t = 0; this.off = false; this.hide = null; this.out = 0; this.far = 0; this.T = 0; }
   update(dt) {
-    const { g, p } = this, me = g.player, w = p.want; if (this.off || g.cine?.on || p.dead || p.gone || !me || me.dead) return; this.t += dt; if (p.state === 'rag' || p.state === 'act' || p.ent) return;
+    const { g, p } = this, me = g.player, w = p.want; if (this.off || g.cine?.on || p.dead || p.gone || !me || me.dead) return; this.t += dt; if (p.state === 'rag' || p.state === 'act' || p.ent) return; if (g.control.shot) { w.speed = 0; return; }
     const car = me.inCar || (me.state === 'enter' ? me.going?.car : null), mine = p.inCar; if (mine) { if (mine !== car) { if ((this.out += dt) > .3 && mine.speed < 4) { p.leave(); this.out = 0; } } else this.out = 0; return; }
     if (p.state === 'enter') { const k = p.going?.car; if (k && (k !== car || k.speed > 3) || p.going?.door === 1) p.cancelEnter(); return; }
     if (this.hide) { const S = this.hide, d = flat(S, p.pos); p.exact = true; if (d > .5) { if (this.low) { p.anim.stop('cower', .25); this.low = false; } const a = around(p, Math.atan2(S.x - p.pos.x, S.z - p.pos.z), 1.2); w.x = Math.sin(a); w.z = Math.cos(a); w.speed = d > 3 ? 5.4 : 2; w.yaw = null; } else { w.speed = 0; w.yaw = S.yaw ?? null; if (!this.low) { this.low = true; p.anim.play('cower', { loop: true, fade: .3, out: .3 }); } } return; } if (this.low) { p.anim.stop('cower', .3); this.low = false; }

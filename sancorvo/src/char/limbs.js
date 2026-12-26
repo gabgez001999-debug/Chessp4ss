@@ -9,7 +9,7 @@ export const near = (me, r = 1.45) => { const L = me._near ??= []; L.length = 0;
 /** depth of a world point in another person; out = world normal */
 export function inside(o, x, y, z, out, skip = null) { const g = o.human.group; q.copy(g.quaternion).invert(); a.set(x, y, z).sub(g.position).applyQuaternion(q); const d = fleshOf(o.human.model).depth(o.human.rig, a.x, a.y, a.z, skip, O); if (out && d > -9) out.set(O.x, O.y, O.z).applyQuaternion(g.quaternion); return d; }
 P.limbs = function () {
-  const st = this.state; if (st === 'seat' || st === 'rag' || st === 'swim' || this.lod > 1 && !this.star || this.noGuard) return; const rig = this.human.rig, def = this.human.model.def, W = rig.wp, Q = rig.wq, F = fleshOf(this.human.model), Gr = this.human.group, ph = this.phys, L = near(this), gp = Gr.position, gq = Gr.quaternion, an = this.anim, p = this.pos; const iq = this._iq ??= new THREE.Quaternion(); iq.copy(gq).invert();
+  const st = this.state; if (st === 'seat' || st === 'rag' || st === 'swim' || this.fl > .05 || this.lod > 1 && !this.star || this.noGuard) return; const rig = this.human.rig, def = this.human.model.def, W = rig.wp, Q = rig.wq, F = fleshOf(this.human.model), Gr = this.human.group, ph = this.phys, L = near(this), gp = Gr.position, gq = Gr.quaternion, an = this.anim, p = this.pos; const iq = this._iq ??= new THREE.Quaternion(); iq.copy(gq).invert();
   const wall = ph.near(p.x, p.y + 1.25, p.z, WALL, null, this.col), solid = wall && (wall.inside || wall.d < 1.05); const M = this._pt ??= Array.from({ length: 11 }, v), push = this._ps ??= v(), one = this._p1 ??= v(), n = this._n ??= v();
   // how far a model-space point (radius r) must move to be free; own = skip pattern for the own body or null
   const need = (m, r, own, from) => {

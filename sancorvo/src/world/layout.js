@@ -45,13 +45,17 @@ const inv = (a, b, x) => clamp((x - a) / (b - a));
 /** everything that is not street or block */
 export function terrain(u, v) {
   const { u0, u1, v0, v1 } = HARB;
-  if (v > CITY.v1) { const land = beach(v) + (v < 185 ? noise2(u / 9, v / 9, 2) * .10 + noise2(u / 31, v / 31, 4) * .16 : noise2(u / 14, v / 14, 5) * .25); if (v < CITY.prom && u < 432) return elev(u, v) + CURB; if (u < 418) return land + (u < W0 ? rawHill(u, v) * smooth(150, 105, v) : 0); if (u < u0 || v > v1 || u > u1) return Math.min(land, lerp(land, -9, smooth(418, u0, u))); return HARB.y; }
+  if (v > CITY.v1) { const land = beach(v) + (v < 185 ? noise2(u / 9, v / 9, 2) * .10 + noise2(u / 31, v / 31, 4) * .16 : noise2(u / 14, v / 14, 5) * .25); if (v < CITY.prom && u < u0) return u < 432 ? elev(u, v) + CURB : lerp(elev(432, v) + CURB, HARB.y, (u - 432) / (u0 - 432)); if (u < 418) return land + (u < W0 ? rawHill(u, v) * smooth(150, 105, v) : 0); if (u < u0 || v > v1 || u > u1) return Math.min(land, lerp(land, -9, smooth(418, u0, u))); return HARB.y; }
   if (u > W1) { if (u > u1 + 0) return -9 + smooth(-180, -330, v) * 14 + rawHill(u, v); const b = lerp(elev(W1, v) + CURB, HARB.y, smooth(W1, u0, u)); if (v > v0) return b; return lerp(b, elev(W1, v) + CURB, smooth(v0, v0 - 60, v)) + (v < V0 ? rawHill(u, v) : 0); }
   const b = elev(clamp(u, W0, W1), Math.max(v, V0)) + CURB + rawHill(u, v), r = v < V0 + 2 ? nearHill(u, v) : null;
   if (r) { if (r.d < HILL_W + .8) return r.h; return lerp(r.h, b, smooth(HILL_W + .8, 24, r.d)); } return b;
 }
 /** extra floors: piers, quays, ramps. {x,z,ry,hx,hz,top(lx,lz)} */
+/** land behind an upright quay wall: the sea in front of it is deep right up to the stone, so no surf there */
+export const behindQuay = (u, v) => u > HARB.u0 - 1 && u < HARB.u1 + 1 && v > HARB.v0 - 120 && v < HARB.v1 + 1 || u > 416 && u < HARB.u0 && v > 96 && v < 127;
 export const decks = [];
+/** ladders on the quay walls: {x,z = the wall, nx,nz = out over the water, y = top of the quay, n = number of rungs} */
+export const ladders = [], STEP = .30, OUT = .17, HALF = .27, TOP = .14, rungY = (L, i) => L.y - TOP - (L.n - 1 - i) * STEP;
 const near = (a, x) => { let k = 0, d = 1e9; for (let i = 0; i < a.length; i++) { const q = Math.abs(a[i] - x); if (q < d) { d = q; k = i; } } return k; };
 /** where am I in the grid: {i,j} = block, road = 'a' | 's' | 'x' | null */
 export function place(u, v) {

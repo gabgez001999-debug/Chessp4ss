@@ -234,6 +234,31 @@ ZONES = {
     'female_sportsuit01': lambda x, y: ((y < .43) | ((x > .72) & (y > .55)), y >= .43),
     'female_elegantsuit01': lambda x, y: (np.zeros_like(x, bool), (y < .56) & (x < .785)),
 }
+def whole(base, f, N=1024):
+    """The zones above are drawn by hand; here every sewn piece takes the zone most of it lies in, so no colour ends in the middle of a sleeve."""
+    M = []
+    def g(x, y):
+        if not M:
+            yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / N; top, leg = f(xx, yy); leg = leg & ~top; z = np.load(f'{mh.MD}clothes/{base}/{base}.npz', allow_pickle=True); T, F = z['texco'], z['fuvs'].astype(int); p = np.arange(len(T))
+            def root(i):
+                while p[i] != i: p[i] = p[p[i]]; i = p[i]
+                return i
+            for q in F:
+                for k in q[1:]: p[root(k)] = root(q[0])
+            r = np.array([root(i) for i in F[:, 0]]); im = Image.new('I', (N, N), 0); d = ImageDraw.Draw(im); ids = np.unique(r)
+            for n, i in enumerate(ids):
+                for u in T[F[r == i]]: d.polygon([(a * N, (1 - b) * N) for a, b in u], fill=n + 1)
+            L = np.asarray(im).copy()
+            for _ in range(4):                                                                # a margin for the filtered edge
+                for ax, s in ((0, 1), (0, -1), (1, 1), (1, -1)): m = np.roll(L, s, ax); L = np.where((L == 0) & (m > 0), m, L)
+            top, leg = top.copy(), leg.copy()
+            for n in range(1, len(ids) + 1): m = L == n; top[m] = top[m].mean() > .5 if m.any() else False; leg[m] = (leg[m].mean() > .5 if m.any() else False) & ~top[m]
+            M.extend([top, leg])
+        i, j = np.clip((y * N).astype(int), 0, N - 1), np.clip((x * N).astype(int), 0, N - 1); return M[0][i, j], M[1][i, j]
+    return g
+
+
+ZONES = {k: whole(k, f) for k, f in ZONES.items()}
 LOGOS = {'male_casualsuit02': [(.559, .167, .068, .068)], 'male_casualsuit04': [(.557, .167, .068, .068)], 'male_casualsuit06': [(.245, .14, .055, .03), (.533, .163, .095, .045), (.742, .165, .012, .02)],
          'female_casualsuit01': [(.79, .233, .085, .085)], 'female_casualsuit02': [(.79, .233, .085, .085)]}
 

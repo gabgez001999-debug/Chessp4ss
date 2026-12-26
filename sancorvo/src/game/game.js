@@ -12,6 +12,7 @@ import { loadClips } from '../char/anim.js';
 import { Person } from '../char/person.js';
 import { loadModel } from '../char/human.js';
 import '../char/seat.js';
+import '../char/ladder.js';
 import { settle } from '../char/limbs.js';
 import { Car } from '../veh/car.js';
 import { loadCar } from '../veh/carmodel.js';

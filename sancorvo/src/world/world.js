@@ -5,7 +5,7 @@ import { worldMaterial, loadTiles } from '../render/tiles.js';
 import { U } from '../render/common.js';
 import { Props, Wheel } from './props.js';
 import { Water, bedTexture, sea } from '../render/water.js';
-import { terrain, unwarp } from './layout.js';
+import { terrain, unwarp, behindQuay } from './layout.js';
 import { setBoards } from './sets.js';
 
 export class World {
@@ -16,7 +16,7 @@ export class World {
     this.mats.kit = worldMaterial('kit', { double: true }); this.props = new Props(this.group, c.items); this.wheel = new Wheel(this.group, c.wheelAt, this.mats.kit); this.wheel.cab.material = this.props.mat; this.tags.burnt.visible = false; this.lamps = setBoards(this.group, c); { const q = c.tarp.at, m = this.tarp = new THREE.Mesh(c.tarp.geometry(), this.mats.kit); m.position.set(q.x, q.y, q.z); m.rotation.y = c.garage.ry; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     return this;
   }
-  makeWater(renderer, sky) { const k = this.mapK, bed = bedTexture((x, z) => terrain(...unwarp(x, z)), k.x, k.y, 1 / k.z); return this.water = new Water(renderer, bed, k, sky.u); }
+  makeWater(renderer, sky) { const k = this.mapK, bed = bedTexture((x, z) => { const [u, v] = unwarp(x, z); return behindQuay(u, v) ? -9 : terrain(u, v); }, k.x, k.y, 1 / k.z); return this.water = new Water(renderer, bed, k, sky.u); }
   /** the warehouse on Pier 9 before and after the fire: picture and colliders together */
   burn(on) { this.tags.hall.visible = !on; this.tags.burnt.visible = !!on; for (const s of this.city.solids) if (s.set) s.col?.setEnabled(on ? s.set === 'burnt' : s.set === 'hall'); }
   update(dt, cam, force) { this.props.update(cam, force); this.wheel.update(dt); }
