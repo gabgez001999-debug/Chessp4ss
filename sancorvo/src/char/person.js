@@ -43,7 +43,7 @@ export class Person {
   /** does he count as sitting: for the camera and the buttons. Climbing in and out belongs to the street */
   get riding() { const E = this.ent; return !!this.inCar && this.state === 'seat' && (!E || !!E.then || (E.out ? E.t < .50 : !E.J?.on && E.t > .86)); }
   fwd(o = V()) { return o.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
-  place(x, y, z, yaw = this.yaw) { this.pos.set(x, y ?? ground(x, z), z); this.vel.set(0, 0, 0); this.ahead = this.hop = 0; this.yaw = yaw; this.human.group.position.copy(this.pos); this.human.group.rotation.set(0, yaw, 0); this.body.setTranslation({ x, y: this.pos.y + MID, z }, true); this.grounded = true; this.fallV = 0; }
+  place(x, y, z, yaw = this.yaw) { y ??= ground(x, z); if (Math.abs(x - this.pos.x) + Math.abs(y - this.pos.y) + Math.abs(z - this.pos.z) > .6) for (const s of 'LR') { const h = this.anim.hands[s]; if (h.tw === 0) h.w = 0; } /* what they held is far away now */ this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.ahead = this.hop = 0; this.yaw = yaw; this.human.group.position.copy(this.pos); this.human.group.rotation.set(0, yaw, 0); this.body.setTranslation({ x, y: this.pos.y + MID, z }, true); this.grounded = true; this.fallV = 0; }
   solid(on) { this.col.setEnabled(on); }
   // ------------------------------------------------------------------ per frame
   update(dt) {

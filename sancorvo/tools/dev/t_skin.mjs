@@ -1,0 +1,12 @@
+// How far does the skinning tear at skin and cloth? Longest stretched edges of every part over all clips. node t_skin.mjs [models] [min cm]
+import { game } from './noderig.mjs'; import { clips } from '../../src/char/anim.js'; import { fleshOf } from '../../src/char/flesh.js';
+const g = await game(), M = (process.argv[2] || 'milo,zoe,kane,cop,goon,f1,f2,f3,f4,m1,m2,m3,m4').split(','), min = +(process.argv[3] || 6) / 100; let x = 0;
+for (const name of M) {
+  const p = await g.person(name, { x: 4 * x++, z: 60, yaw: 0 }), rig = p.human.rig, geo = p.human.model.geo, F = fleshOf(p.human.model), def = p.human.model.def, names = Object.keys(def.idx); let base = 0; const parts = [];
+  for (const k in geo) if (['head', 'skin', 'hand', 'body'].includes(k) || k.startsWith('wear')) { const I = geo[k].index.array, n = geo[k].attributes.position.count, E = new Map(); for (let i = 0; i < I.length; i += 3) for (let q = 0; q < 3; q++) { const a = I[i + q], b = I[i + (q + 1) % 3]; E.set(a < b ? a * 65536 + b : b * 65536 + a, 1); } parts.push({ k, base, n, E: [...E.keys()].map(e => [Math.floor(e / 65536), e % 65536]) }); base += n; }
+  const all = Array.from({ length: base }, (_, i) => i), P0 = F.p, out = new Float32Array(base * 3), best = new Map();
+  for (const c in clips) { const C = clips[c]; for (let i = 0; i < 10; i++) { p.anim.acts.length = 0; p.anim.play(c, { fade: 0, hold: true, from: C.dur * i / 10, root: true }); p.anim.update(.0001); F.skin(rig, all, out);
+    for (const S of parts) for (const [a0, b0] of S.E) { const a = (a0 + S.base) * 3, b = (b0 + S.base) * 3, l0 = Math.hypot(P0[a] - P0[b], P0[a + 1] - P0[b + 1], P0[a + 2] - P0[b + 2]), l = Math.hypot(out[a] - out[b], out[a + 1] - out[b + 1], out[a + 2] - out[b + 2]), d = l - l0; if (d > min) { const w = names.find(n => def.idx[n] === F.dom[a / 3]) + '/' + names.find(n => def.idx[n] === F.dom[b / 3]), key = S.k + ' ' + w, r = best.get(key); if (!r || d > r.d) best.set(key, { d, l0, l, c, t: i / 10, a: a0, b: b0, n: (r?.n || 0) + 1, at: [P0[a], P0[a + 1], P0[a + 2]].map(v => v.toFixed(2)).join(',') }); else r.n++; } } } }
+  const L = [...best].sort((a, b) => b[1].d - a[1].d); console.log('== ' + name + ' ' + L.length + (L.length ? '' : ' ok')); for (const [k, r] of L.slice(0, 7)) console.log('  ' + k.padEnd(30), (r.d * 100).toFixed(1).padStart(5) + ' cm (' + (r.l0 * 100).toFixed(1) + ' -> ' + (r.l * 100).toFixed(1) + ')', r.c + '@' + r.t, 'x' + r.n, r.at);
+}
+process.exit(0);
