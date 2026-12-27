@@ -1,0 +1,62 @@
+/* San Corvo light: start picture, menus, words over the picture */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b111a; color: #f5efe0; font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none; }
+body { position: fixed; left: 0; top: 0; width: 100%; }
+#cv { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; background: #0b111a; }
+#load { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b111a; text-align: center; }
+#load.off { display: none; }
+.sign { margin: 0 0 5vh; font-family: 'Bungee', 'Arial Black', sans-serif; line-height: .92; text-transform: uppercase; color: #ffd23c; font-size: 11vh; letter-spacing: .01em; }
+.sign span { display: block; }
+.sign span + span { color: #ff6a4a; }
+.sign i { font-style: normal; color: #5fd6d2; }
+.lbar { width: 46vw; max-width: 460px; height: 10px; background: #1c2836; overflow: hidden; }
+.lbar i { display: block; width: 0; height: 100%; background: #ffd23c; }
+#lt { font-size: 24px; font-weight: 600; margin: 14px 0 0; }
+#lw button { margin: 18px auto 10px; }
+#lw small { display: block; opacity: .6; max-width: 80vw; font-size: 14px; }
+#ui { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 5; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+.pg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; padding: 3vh 6vw; box-sizing: border-box; background: rgba(8, 13, 20, .72); overflow: auto; }
+.pg h1 { font-family: 'Bungee', 'Arial Black', sans-serif; font-weight: 400; font-size: 7vh; margin: 0 0 2.4vh; color: #ffd23c; line-height: 1; }
+.pg p { font-size: 3.4vh; line-height: 1.32; margin: 0 0 1.4vh; max-width: 62em; }
+.pg .sub { color: #b9c6cf; }
+button { font: 700 3.9vh/1 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; color: #f5efe0; background: rgba(18, 28, 40, .88); border: 0; border-left: 6px solid #3b5166; padding: 1.9vh 3vh; margin: .5vh 0; text-align: left; min-width: 38vh; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.on, button:focus { outline: none; background: #ffd23c; color: #10161c; border-left-color: #ff6a4a; }
+button small { display: block; font-weight: 500; font-size: 2.6vh; margin-top: .7vh; opacity: .8; }
+.col { display: flex; flex-direction: column; align-items: flex-start; }
+.two { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.two > .col { margin-right: 6vw; }
+table { border-collapse: collapse; font-size: 3vh; }
+td { padding: .55vh 3vh .55vh 0; vertical-align: top; }
+td:first-child { color: #ffd23c; font-weight: 700; white-space: nowrap; }
+/* film scenes */
+.film { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; overflow: hidden; cursor: default; }
+.film .view { position: absolute; transform: scale(1.03); will-change: transform; }
+.film .white, .dark { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #fff6e4; opacity: 0; pointer-events: none; }
+.dark { background: #000; }
+body > .dark { position: fixed; }
+.film .bar { position: absolute; left: 0; right: 0; background: #000; }
+.film .bar.top { top: 0; } .film .bar.low { bottom: 0; }
+.film p { margin: 0; position: absolute; text-shadow: 0 2px 5px #000; }
+.film .sub { left: 6vw; right: 6vw; bottom: 2.4vh; text-align: center; font-size: 4.6vh; font-weight: 600; line-height: 1.15; }
+.film .sub b { margin-right: .4em; }
+.film .cap { left: 5vw; bottom: 15vh; } .film .cap b { display: block; font: 400 8vh/1 'Bungee', 'Arial Black', sans-serif; color: #ffd23c; } .film .cap span { font-size: 4.4vh; font-weight: 600; }
+.film .skip { right: 3vw; top: 2vh; font-size: 3.6vh; opacity: .8; }
+/* pages */
+.pg.title { justify-content: flex-end; padding-bottom: 5vh; background: linear-gradient(90deg, rgba(8, 13, 20, .62) 0, rgba(8, 13, 20, .3) 48%, rgba(8, 13, 20, 0) 80%); }
+.pg.title .sign { margin: 0 0 auto; font-size: 13.5vh; }
+.pg .foot { font-size: 4.6vh; font-weight: 700; margin: 0; }
+.pg .why { font-size: 2.9vh; margin: 2vh 0 0; opacity: .85; }
+.pg .none { position: absolute; opacity: 0; }
+.pg .note { min-height: 1.3em; color: #ffd23c; font-weight: 600; margin: 0 0 1vh; }
+.pg .big { font: 400 7vh/1.1 'Bungee', 'Arial Black', sans-serif; color: #5fd6d2; }
+.pg .cash { font-size: 5vh; font-weight: 700; color: #8fe39a; }
+.pg h2 { font-size: 3.6vh; margin: 0 0 1vh; color: #5fd6d2; }
+.pg table { margin: 0 0 2vh; }
+.pg .grid { flex-direction: row; flex-wrap: wrap; }
+.pg .grid button { width: 40vw; margin-right: 1vw; }
+.pg button { max-width: 88vw; }
+button em { float: right; font-style: normal; margin-left: 5vh; opacity: .9; }
+button small { clear: both; }
+.card { position: absolute; left: 0; right: 0; top: 17vh; text-align: center; pointer-events: none; text-shadow: 0 3px 8px rgba(0, 0, 0, .8); }
+.card b { display: block; font: 400 8.6vh/1.05 'Bungee', 'Arial Black', sans-serif; color: #ffd23c; }
+.card span { font-size: 4.6vh; font-weight: 700; }

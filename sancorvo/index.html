@@ -16,6 +16,7 @@
 <meta property="og:url" content="https://gabgez001999-debug.github.io/Chessp4ss/sancorvo/">
 <meta property="og:image" content="https://gabgez001999-debug.github.io/Chessp4ss/sancorvo/icons/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="lite" content="lite/">
 <link rel="apple-touch-icon" href="icons/180.png">
 <link rel="stylesheet" href="css/fonts.css?v=ae031f55">
 <link rel="stylesheet" href="css/style.css?v=ba8f5277">
@@ -36,7 +37,8 @@
   var W = window, D = document, U = navigator.userAgent, L = D.getElementById('load'), T = D.getElementById('lt'), box = null, stop = false, why = '', seen = '', still = 0, ios = /(?:iPhone|iPad|iPod).*? OS (\d+)_(\d+)/.exec(U), pad = /Nintendo/.test(U);
   function can(f) { try { return !!f(); } catch (e) { return false; } }
   function simd() { if (!W.WebAssembly) return false; try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return true; } }
-  var gl = !!W.WebGL2RenderingContext, wa = simd(), js = can(function () { return HTMLScriptElement.supports('importmap') && W.DecompressionStream; });
+  function d3() { var c = D.createElement('canvas'), g; c.width = c.height = 1; g = c.getContext('webgl2'); if (!g) return false; g = g.getExtension('WEBGL_lose_context'); if (g) g.loseContext(); return true; }
+  var gl = !!W.WebGL2RenderingContext && can(d3), wa = simd(), js = can(function () { return HTMLScriptElement.supports('importmap') && W.DecompressionStream; });
   function speed() { var t = Date.now(), n = 0, x = 0, i; while (Date.now() - t < 12) { for (i = 0; i < 1000; i++) x = (x * 31 + i) % 1009; n++; } return Math.round(n / 12) + (x < 0 ? 1 : 0); }
   function tech() { var y = function (v) { return v ? 'ja' : 'nein'; }, v = (U.match(/(?:NF|NintendoBrowser|Version|Chrome|Firefox)\/[\d.]+/g) || []).join(' '); return 'Technik: WebGL 2 ' + y(gl) + ', WebAssembly ' + y(wa) + ', neues JavaScript ' + y(js) + ', Ton ' + y(W.AudioContext || W.webkitAudioContext) + ', Tasten ' + y(navigator.getGamepads) + ', Netz ' + y(W.WebSocket) + ', Tempo ' + speed() + ', ' + W.innerWidth + ' x ' + W.innerHeight + (v ? ', ' + v : ''); }
   function el(tag, text) { var e = D.createElement(tag); e.textContent = text; box.appendChild(e); return e; }
@@ -44,11 +46,12 @@
     if (box) L.removeChild(box); box = D.createElement('div'); box.id = 'lw'; if (head) { T.textContent = head; L.className = 'err'; } for (var i = 0; i < lines.length; i++) el('p', lines[i]); if (again) el('button', 'Neu laden').onclick = function () { location.reload(); }; if (small) el('small', small); L.appendChild(box);
   }
   function clear() { if (box) { L.removeChild(box); box = null; } }
-  if (!gl || !wa || !js) {
-    stop = W.SC_STOP = true; var need = []; if (!gl) need.push('kein 3D (WebGL 2)'); if (!wa) need.push('kein WebAssembly'); if (!need.length) need.push('noch kein neues JavaScript');
-    if (pad) say('Auf der Switch geht das leider nicht.', ['Ihr versteckter Browser hat ' + need.join(' und ') + '. San Corvo braucht das, und eine Webseite kann es nicht nachrüsten.', 'Auf iPhone, Android, Mac und PC läuft das Spiel unter derselben Adresse.'], tech());
-    else if (ios && (+ios[1] < 16 || +ios[1] === 16 && +ios[2] < 4)) say('Dein iOS ist zu alt für San Corvo.', ['Du hast iOS ' + ios[1] + '.' + ios[2] + ', das Spiel braucht mindestens 16.4. Das Update findest du unter Einstellungen, Allgemein, Softwareupdate.'], tech());
-    else say('San Corvo kann hier nicht starten.', ['Dieser Browser hat ' + need.join(' und ') + '.', 'Nimm einen aktuellen Chrome, Edge, Firefox oder Safari. Wenn deiner aktuell ist, ist die 3D-Grafik in seinen Einstellungen ausgeschaltet.'], tech());
+  /* no 3D here (Nintendo Switch, old phones): there is a version of the town that does without. The EXE and the artifact come without it and say so instead */
+  if (pad || !gl || !wa || !js) {
+    stop = W.SC_STOP = true; var old = ios && (+ios[1] < 16 || +ios[1] === 16 && +ios[2] < 4), lite = D.querySelector('meta[name="lite"]');
+    if (lite && !/[?&]voll\b/.test(location.search)) { T.textContent = ''; location.replace(lite.content + (location.search ? location.search + '&' : '?') + 'von=' + (pad ? 'switch' : old ? 'ios' : !gl ? '3d' : 'alt') + location.hash); return; }
+    if (old) say('Dein iOS ist zu alt für San Corvo.', ['Du hast iOS ' + ios[1] + '.' + ios[2] + ', das Spiel braucht mindestens 16.4. Das Update findest du unter Einstellungen, Allgemein, Softwareupdate.'], tech());
+    else say('San Corvo kann hier nicht starten.', ['Hier fehlt ' + (!gl ? '3D-Grafik (WebGL 2)' : !wa ? 'WebAssembly' : 'neues JavaScript') + '.', 'Ein aktueller Grafiktreiber und ein aktueller Browser helfen meistens.'], tech());
     return;
   }
   function bad(m) { if (!W.READY && !stop && !why) { why = String(m || '').slice(0, 300); still = 0; } }

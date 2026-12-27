@@ -1,0 +1,23 @@
+<!DOCTYPE html><meta charset="utf-8"><title>light version: a film scene as pictures and a list of what sounds when</title><style>body{margin:0;background:#222}#g{position:absolute;left:-9999px}</style><canvas id="g"></canvas>
+<script type="module">
+// ?c=scene&w=960&h=540&hour=18.6 : runs a scene in the real game. window.OUT is the list of cuts, lines, sounds, music, captions
+import * as THREE from '../../vendor/three.js';
+import { Game } from '../../src/game/game.js';
+import * as SC from '../dev/tests.js';
+let seed = 20261; Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const q = new URLSearchParams(location.search), W = +(q.get('w') || 960), H = +(q.get('h') || 540), cv = document.getElementById('g'), HOUR = q.get('hour') ? +q.get('hour') : null, look = q.get('mode') !== 'log'; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+const g = window.g = new Game(cv, { keep: true, dpr: 1, quality: look ? 'high' : 'low' }); g.THREE = THREE; g.holdTime = true; await g.load(); g.resize(look ? W : 64, look ? H : 36);
+const OUT = window.OUT = { cuts: [], lines: [], snd: [], music: [], caps: [], shake: [], fade: [], flash: [], slow: [], end: 0 }, R = v => Math.round(v * 1000) / 1000; let T = 0;
+const A = g.audio, say = A.say.bind(A); A.say = (id, who, o = {}) => { OUT.lines.push([R(T), id, o.phone || A.lines[id]?.h.includes('r') ? 1 : 0]); return say(id, who, o); }; A.play = (n, o = {}) => { const d = o.p ? Math.hypot(o.p.x - g.cam.position.x, o.p.y - g.cam.position.y, o.p.z - g.cam.position.z) : 0, ref = o.ref ?? 4, v = (o.vol ?? 1) * ref / Math.max(ref, d); if (v > .05 && !o.loop) OUT.snd.push([R(T + (o.delay || 0)), n, R(Math.min(1, v)), R((o.rate ?? 1))]); return null; }; A.score = (k, o = {}) => { OUT.music.push([R(T), k || '', R(o.vol ?? .8), R(o.fade ?? 1)]); };
+const flash0 = Object.getOwnPropertyDescriptor(g.pipe.fx, 'flash'); void flash0; g.hud = g.hud || {}; const cap = (a, b, s) => { OUT.caps.push([R(T), a, b || '', s || 4]); }, H0 = g.hud; g.hud = new Proxy(H0, { get: (o, k) => k === 'cap' ? cap : k === 'big' ? (t, c, s) => cap(t, s) : typeof o[k] === 'function' ? o[k].bind(o) : o[k] ?? (() => { }) });
+const sc = await SC.cine(g, q), dt = 1 / 30, tick = () => new Promise(f => { const c = new MessageChannel(); c.port1.onmessage = f; c.port2.postMessage(0); }); let shot = null, end = false, n = 0; const m = g.cine, play = m.play; void play; void sc;
+const cut0 = g.pipe.cut.bind(g.pipe); let cutT = -9; g.pipe.cut = () => { if (T - cutT > .01) { cutT = T; OUT.cuts.push(R(T)); } cut0(); };
+let tr = 0; const pic = async (name, w, h, qu) => { /* no bars, no fade: the player adds both. Cut a little off above and below */ const fx = g.pipe.fx, k = [fx.bars, fx.fade, fx.flash]; fx.bars = fx.fade = 0; fx.flash = Math.min(.45, fx.flash); cut0(); g.render(1 / 60); [fx.bars, fx.fade, fx.flash] = k; const c = document.createElement('canvas'), y = Math.round(cv.height * .078), hh = cv.height - 2 * y; c.width = w; c.height = Math.round(w * hh / cv.width); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, y, cv.width, hh, 0, 0, w, c.height); await window.save(name + '.jpg', c.toDataURL('image/jpeg', qu).split(',')[1]); };
+/* the whole scene as a film: ten pictures a second, starting anew at every cut */
+const EV = +(q.get('every') || 3), ow = +(q.get('ow') || 720), Q = +(q.get('jq') || .64); OUT.pics = []; let last = -1, cnt = 0; const idx = () => OUT.cuts.length;
+for (let i = 0; i < 30 * 150 && !end; i++) {
+  if (HOUR !== null && (g.hour > 20 || g.hour < 6 || q.get('all'))) { g.hour = HOUR; g.rain = g.rainT = 0; g.wet = 0; } g.update(dt); T += dt; n++; if (g.trauma > .05 && T - tr > .1) { tr = T; OUT.shake.push([R(T), R(g.trauma)]); } for (const [k, v] of [['fade', g.pipe.fx.fade], ['flash', g.pipe.fx.flash], ['slow', g.slow]]) { const L = OUT[k], l = L[L.length - 1]; if (!l ? v !== (k === 'slow' ? 1 : 0) : Math.abs(l[1] - v) > .04 || v !== l[1] && (v === 0 || v === 1)) L.push([R(T), R(v)]); } if (n % 4 === 0) await tick(); if (!m.on) { end = true; break; }
+  if (idx() !== last) { last = idx(); cnt = 0; } if (look && cnt++ % EV === 0) { OUT.pics.push([R(T - dt), last - 1]); await pic(String(OUT.pics.length - 1).padStart(3, '0'), ow, 0, Q); }
+}
+OUT.end = R(T); window.READY = 1;
+</script>

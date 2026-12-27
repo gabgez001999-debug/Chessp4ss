@@ -1,0 +1,16 @@
+/* node tools/lite/t_rule.mjs [seconds] [seed] [mode]: the light version without a picture. Drives, walks, crashes and shoots at random
+   and measures after every step how deep anything sticks in anything else. mode: drive | walk | chaos */
+import { rig, gauge } from './rig.mjs';
+const sec = +(process.argv[2] || 60), mode = process.argv[4] || 'chaos', R = rig(+(process.argv[3] || 1)), { T, G, I, m } = R, Q = gauge(R);
+const spots = [[-20, 60, 0], [-180, 100, 1.5], [85, -100, 0], [-300, -230, 1.5], [520, 100, 0], [-100, 60, 1]];
+const P0 = () => G.P; let ev = {}; G.on = (n) => { ev[n] = (ev[n] || 0) + 1; if (n === 'dead' || n === 'busted') { G.again = 2; } };
+const place = i => { const s = spots[i % spots.length]; G.cars.length = G.folk.length = 0; T.bays.forEach(b => { b.used = 0; }); G.start(s[0], s[1], s[2]); G.heat = 0; G.give('pistol', 200); if (mode === 'chaos') G.give('smg', 400); };
+place(0); let t = 0, plan = 0, k = 0, back = 0, stuck = 0, sat = 0, dist = 0, wentCar = 0; const dt = 1 / 30, t0 = performance.now(), down = I.down, hit = I.hit;
+for (; t < sec; t += dt) {
+  const P = P0(); plan -= dt; for (const a in hit) hit[a] = false; if (G.again > 0) { G.again -= dt; if (G.again <= 0) { place(++k); } } if (P.busted) P.busted = 0;
+  if (plan <= 0) { plan = .4 + Math.random() * 1.4; const r = Math.random(); if (P.car) { I.mx = (Math.random() * 2 - 1) * (Math.random() < .5 ? .25 : 1); I.gas = r < .85 ? 1 : 0; I.brake = r > .9 ? 1 : 0; down.hand = r > .8; if (Math.abs(P.car.vf) < 1) { stuck += plan; if (stuck > 2) { I.gas = 0; I.brake = 1; } if (stuck > 9) { hit.act = true; stuck = 0; } } else stuck = 0; if (r < .02) hit.act = true; } else { const a = Math.random() * 6.28; I.mx = Math.cos(a); I.my = Math.sin(a); down.run = r < .6; hit.jump = r < .2; hit.punch = r > .8; down.aim = mode === 'chaos' && r > .5 && r < .8; down.fire = down.aim; hit.wep = r > .95; if (mode !== 'walk' && G.nearCar()) hit.act = true; else if (mode === 'drive') { const c = G.cars.filter(c => !c.dead && !c.sunk).sort((a, b) => m.hyp(a.x - P.x, a.z - P.z) - m.hyp(b.x - P.x, b.z - P.z))[0]; if (c) { const y = Math.atan2(c.x - P.x, c.z - P.z) - G.cam.yaw; I.mx = -Math.sin(y); I.my = Math.cos(y); down.run = true; } } } }
+  const x0 = P.x, z0 = P.z; G.step(dt); G.camera(dt); if (P.car) sat += dt; dist += m.hyp(P.x - x0, P.z - z0);
+  Q.measure(t);
+  if (process.env.AT && Math.abs(t - process.env.AT) < .35) { const o = []; for (const p of G.folk) for (const c of G.cars) if (m.hyp(p.x - c.x, p.z - c.z) < 3.4) { const h = T.round(p.x, p.z, p.r, c); const n = []; T.around(p.x, p.z, p.r + .3, n); o.push(`${t.toFixed(2)} ${p.id} ${p.who} ${p.st} ${p.x.toFixed(2)},${p.z.toFixed(2)} y${p.y.toFixed(2)} ${c.skin} ${c.x.toFixed(2)},${c.z.toFixed(2)} yaw${c.yaw.toFixed(2)} v${c.vf.toFixed(1)} tief ${h ? T.hit.d.toFixed(2) : '-'} an ${n.map(q => q.k || q.it && q.it.t).join('/')} tc${c.tc === G.t ? 1 : 0}`); } if (o.length) console.log(o.join('\n')); }
+}
+console.log(`${mode} ${sec} s in ${((performance.now() - t0) / 1000).toFixed(1)} s, ${(performance.now() - t0) / sec * dt | 0 || ((performance.now() - t0) / sec * dt).toFixed(2)} ms je Schritt; im Auto ${sat.toFixed(0)} s, ${dist.toFixed(0)} m, Ereignisse ${JSON.stringify(ev)}`); Q.report();

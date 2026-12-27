@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>San Corvo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b111a">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icons/192.png">
+<link rel="stylesheet" href="../css/fonts.css?v=ae031f55">
+<link rel="stylesheet" href="lite.css?v=43bf7cc4">
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ui"></div>
+<div id="load"><p class="sign"><span>San</span><span>Cor<i>v</i>o</span></p><div class="lbar"><i id="lb"></i></div><p id="lt">0 %</p><div id="lw"></div></div>
+<noscript>San Corvo braucht JavaScript.</noscript>
+<script>
+/* first of all, and in the oldest words: watches the start. If it fails, the next try asks for less */
+window.L = { ver: {/*stamp*/ data: 'e6ceb83c', mask: 'e1e2ef25', adpcm: 'b8076851', img: 'b4eea603', map: '6241d5f0', wall: 'a210e392', film: '5b5350d0', snd: '5f98d896' } };
+(function () {
+  var W = window, D = document, why = '', K = 'sclite.boot', b = null;
+  L.q = function (p) { var v = L.ver[p.split('/')[0].split('.')[0]]; return p + (v ? '?v=' + v : ''); };
+  try { b = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { b = null; }
+  L.boot = b; L.mark = function (s, l) { try { localStorage.setItem(K, JSON.stringify({ s: s, l: l, n: s === 'ok' ? 0 : (b && b.s !== 'ok' ? (b.n || 0) + 1 : 1) })); } catch (e) { /* private mode */ } };
+  L.fail = function (m) { if (W.READY || why) return; why = String(m || '?').slice(0, 240); try { localStorage.setItem('sclite.why', JSON.stringify(L.err || why)); } catch (e) { /* private mode */ } var n = b && b.s !== 'ok' ? b.n || 1 : 1; if (n < 4) { D.getElementById('lt').textContent = 'Zweiter Versuch …'; setTimeout(function () { location.reload(); }, 1200); return; } var w = D.getElementById('lw'), p = D.createElement('button'); p.textContent = 'Noch einmal laden'; p.onclick = function () { L.mark('ok', 0); location.reload(); }; w.appendChild(p); var s = D.createElement('small'); s.textContent = why; w.appendChild(s); };
+  W.addEventListener('error', function (e) { var t = e.target; if (t && t.tagName) { if (t.tagName === 'SCRIPT') L.fail('Datei fehlt: ' + (t.src || '').split('/').pop()); } else { L.err = (e.message || '') + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno; L.fail(L.err); } }, true);
+  W.addEventListener('unhandledrejection', function (e) { var r = e.reason; L.err = String(r && (r.stack || r.message) || r); L.fail(r && r.message || r); });
+})();
+</script>
+<script src="view.js?v=dc4f41a6"></script>
+<script src="world.js?v=3bbe8aaa"></script>
+<script src="input.js?v=26f91023"></script>
+<script src="play.js?v=181a5b4c"></script>
+<script src="draw.js?v=65126cc9"></script>
+<script src="store.js?v=34dcfc1e"></script>
+<script src="adpcm.js?v=b8076851"></script>
+<script src="sound.js?v=420a1915"></script>
+<script src="film.js?v=f2150636"></script>
+<script src="story.js?v=91bf3378"></script>
+<script src="menu.js?v=271852c5"></script>
+<script src="main.js?v=7ebb5f56"></script>
+</body>
+</html>
