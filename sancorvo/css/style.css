@@ -175,6 +175,11 @@ kbd.t{background:none;color:var(--amber);padding:0;font-size:1.25em;vertical-ali
 .lbar i{display:block;height:100%;background:#ffd6a8;transform:scaleX(0);transform-origin:0 0;transition:transform .25s}
 #lt{margin-top:10px;font-size:19px;font-variant-numeric:tabular-nums}
 #load.err .lbar{display:none}
+#load.err #lt{font-size:28px;font-weight:600;line-height:1.2;margin-top:6vmin}
+#lw{max-width:680px;font-size:21px;line-height:1.35}
+#lw p{margin:12px 0 0}
+#lw small{display:block;margin-top:22px;font-size:15px;line-height:1.35;color:rgba(246,241,231,.72)}
+#lw button{margin-top:20px;font:700 24px/1 'Barlow Condensed',sans-serif;color:#0b111a;background:#ffb347;border:0;border-radius:6px;padding:13px 24px;cursor:pointer}
 #menu{position:absolute;inset:0;z-index:10;display:none}
 #menu.on{display:block;background:linear-gradient(90deg,rgba(9,13,21,.82),rgba(9,13,21,.45) 46%,rgba(9,13,21,0) 78%)}
 #menu.p-title{background:linear-gradient(90deg,rgba(9,13,21,.42),rgba(9,13,21,0) 60%)}
