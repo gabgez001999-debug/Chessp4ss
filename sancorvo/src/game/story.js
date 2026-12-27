@@ -61,11 +61,11 @@ class Parcel {
   on(k) { this.m.removeFromParent(); this.m.matrix.makeTranslation(0, .69, -k.h.dim[2] / 2 + .33); k.look.group.add(this.m); this.m.matrixWorldNeedsUpdate = true; }
 }
 /** one of Kane's men with a gun and a place to stand */
-async function goon(r, p, o = {}) { const { g } = r, q = await r.man('goon', world(p), { yaw: o.yaw ?? 0, voice: r.men.length }); q.role = 'goon'; q.max = q.hp = o.hp ?? 85; const b = new Shooter(g, q, { kind: 'pistol', err: 3.6, see: 60, near: 8, far: 17, ...o }); b.peace = true; b.see0 = b.see; b.see = 0; return q; }
+async function goon(r, p, o = {}) { const { g } = r, q = await r.man('goon', world(p), { yaw: o.yaw ?? 0, voice: r.men.length }); q.role = 'goon'; q.max = q.hp = o.hp ?? 85; const b = new Shooter(g, q, { kind: 'pistol', err: 4.2, see: 60, near: 8, far: 17, ...o }); b.peace = true; b.see0 = b.see; b.see = 0; return q; }
 const wake = q => { const b = q.brain; if (!b || q.dead) return; b.peace = false; b.see = b.see0; };
 /** men who stand in for the wall behind them must not start inside anything */
 /** the nearest place around p that is dry and open */
-const dry = (g, p) => { for (let i = 0; i < 1200; i++) { const a = i * 2.4, d = .6 + Math.sqrt(i) * 1.2, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, y = ground(x, z, 6); if (y < 1.9 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(e => Math.abs(ground(x + e[0], z + e[1], 6) - y) > .2)) continue; const n = g.phys.near(x, y + .6, z, SOL); if (!n || !n.inside && n.d > .9) return { x, y: y + .05, z }; } return null; };
+export const dry = (g, p) => { for (let i = 0; i < 1200; i++) { const a = i * 2.4, d = .6 + Math.sqrt(i) * 1.2, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, y = ground(x, z, 6); if (y < 1.9 || [[1, 0], [-1, 0], [0, 1], [0, -1]].some(e => Math.abs(ground(x + e[0], z + e[1], 6) - y) > .2)) continue; const n = g.phys.near(x, y + .6, z, SOL); if (!n || !n.inside && n.d > .9) return { x, y: y + .05, z }; } return null; };
 const free = (g, p) => { for (let i = 0; i < 30; i++) { const a = i * 2.4, d = i * .12, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, n = g.phys.near(x, p.y + .9, z, SOL); if (!n || !n.inside && n.d > .36) return { x, y: p.y, z }; } return p; };
 
 // ================================================================ the way in
@@ -104,7 +104,7 @@ const m1 = {
 };
 
 // ================================================================ 2: Kane's courier
-const COAST = 96, LW = COAST - 6.1, LE = COAST + 6.1, loopRoad = (u, west) => track(west ? [[u, LW], [-446, LW, 6], [-446, LE, 6], [404, LE, 6], [404, LW, 6], [-446, LW, 6], [-446, LE, 6], [404, LE]] : [[u, LE], [404, LE, 6], [404, LW, 6], [-446, LW, 6], [-446, LE, 6], [404, LE, 6], [404, LW, 6], [-446, LW]]);
+const COAST = 96, LW = COAST - 6.1, LE = COAST + 6.1; export const loopRoad = (u, west) => track(west ? [[u, LW], [-446, LW, 6], [-446, LE, 6], [404, LE, 6], [404, LW, 6], [-446, LW, 6], [-446, LE, 6], [404, LE]] : [[u, LE], [404, LE, 6], [404, LW, 6], [-446, LW, 6], [-446, LE, 6], [404, LE, 6], [404, LW, 6], [-446, LW]]);
 async function truckHere(r, p) { const k = await r.spawn('pickup', p, p.ry, { color: 0x3d6b8c, dirt: .3 }); r.v.truck = r.M.car = k; r.aboard(k); return k; }
 const LOST = 'Der Pickup ist hin';
 const m2 = {
@@ -148,7 +148,7 @@ const m2 = {
 // ================================================================ 3: Pier 9, the second
 const ARMS = r => { const C = r.g.control; if (!('pistol' in C.guns) || C.guns.pistol < 40) C.give('pistol', 60); };
 /** big crates to hide behind, only for this night */
-function cover(r) { const { g } = r, H = g.w.city.hall; for (const [x, z, a, s, h] of [[-1.6, 27.5, .2, 1.25, 1.15], [-.2, 27.9, -.1, 1.05, 1.05], [6.4, 30.5, .1, 1.25, 1.2], [-5.2, 33.6, .5, 1.2, 1.1], [1.6, 37.2, -.25, 1.25, 1.1], [-3.4, 41.5, .15, 1.1, 1.05], [7.2, 39.6, -.3, 1.2, 1.15], [2.2, 21.6, .3, 1.2, 1.1]]) { const p = H.at(x, 0, z), m = new THREE.Mesh(crateGeo(s, h), g.w.mats.kit); m.position.set(p.x, p.y, p.z); m.rotation.y = a; m.castShadow = m.receiveShadow = true; g.scene.add(m); const b = g.phys.block(p.x, p.y + h / 2, p.z, s / 2 + .012, h / 2, s / 2 + .012, a); r.v.cover = r.v.cover || []; r.v.cover.push(() => { m.removeFromParent(); m.geometry.dispose(); b(); }); } r.undo.push(() => uncover(r)); }
+export function cover(r) { const { g } = r, H = g.w.city.hall; for (const [x, z, a, s, h] of [[-1.6, 27.5, .2, 1.25, 1.15], [-.2, 27.9, -.1, 1.05, 1.05], [6.4, 30.5, .1, 1.25, 1.2], [-5.2, 33.6, .5, 1.2, 1.1], [1.6, 37.2, -.25, 1.25, 1.1], [-3.4, 41.5, .15, 1.1, 1.05], [7.2, 39.6, -.3, 1.2, 1.15], [2.2, 21.6, .3, 1.2, 1.1]]) { const p = H.at(x, 0, z), m = new THREE.Mesh(crateGeo(s, h), g.w.mats.kit); m.position.set(p.x, p.y, p.z); m.rotation.y = a; m.castShadow = m.receiveShadow = true; g.scene.add(m); const b = g.phys.block(p.x, p.y + h / 2, p.z, s / 2 + .012, h / 2, s / 2 + .012, a); r.v.cover = r.v.cover || []; r.v.cover.push(() => { m.removeFromParent(); m.geometry.dispose(); b(); }); } r.undo.push(() => uncover(r)); }
 const uncover = r => { for (const f of r.v.cover?.splice(0) || []) f(); };
 async function guards(r) { const { g, v } = r, H = g.w.city.hall, at = (x, z) => free(g, world(H.at(x, 0, z))); v.one = []; for (const [x, z, k] of [[-2.75, 15.95], [6.75, 15.75], [-6.7, 16.1], [2.6, 20.1, 'smg']]) { const p = at(x, z); v.one.push(await goon(r, p, { kind: k || 'pistol', spot: { x: p.x, z: p.z }, yaw: H.ry })); } v.two = []; for (const [x, z, k] of [[1.2, 9.5], [3.4, 8.6, 'smg'], [2.2, 6.6], [-1.8, 7.4, 'shotgun']]) v.two.push(await goon(r, at(x, z), { kind: k || 'pistol', yaw: H.ry, hp: 95 })); }
 const NIGHT = { cars: .4, folk: .3, law: 0, hour: 22.3, rain: 1, now: 1 };

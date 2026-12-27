@@ -57,7 +57,8 @@ export class Mesh {
   drop(P) { this.hang(P); this.P.delete(P.id); if (P.up) { P.up = false; this.on.peer(P.id, false); } }
   // ---------------------------------------------------------------- twice a second
   tick() {
-    const t = now(); let thin = false; for (const P of [...this.P.values()]) {
+    const t = now(), gap = t - (this.tkT || t); this.tkT = t; if (gap > 3000) for (const P of this.P.values()) P.seen += gap;   // it was us who slept
+    let thin = false; for (const P of [...this.P.values()]) {
       if (P.direct) { if (P.u?.readyState === 'open' && t - (P.pingT || 0) > 1500) { P.pingT = t; const b = new Uint8Array(9); b[0] = 250; new DataView(b.buffer).setFloat64(1, t); try { P.u.send(b); } catch { } } continue; } thin = true; if (t - P.seen > 16000) { this.drop(P); continue; } if (!P.up && t - P.t0 > 7000) this.rise(P); if (P.up && t - (P.pingT || 0) > 5000) { P.pingT = t; this.say({ t: 'pi', to: P.id, x: t }); } if (!P.pc && this.id < P.id && t > P.next && P.tries < 9) this.call(P);
     } const every = thin ? 3500 : this.age < 9000 ? 1600 : this.P.size ? 20000 : 5000; if (this.bus.bits && t - this.hiT > every) this.hi();
   }

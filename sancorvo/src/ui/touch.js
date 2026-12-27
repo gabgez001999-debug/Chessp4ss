@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { clamp } from '../core/m.js';
 const B = (b, i, l, c = '') => `<button class="tb ${c}" data-b="${b}" aria-label="${l}">${icon(i)}</button>`;
 /** these have their own ways with fingers */
-const OWN = '#menu,#tel,#say,#lens button';
+const OWN = '#menu,#tel,#say,#call,#lens button';
 export class Touch {
   constructor(g, app) {
     this.g = g; this.app = app; this.steerBy = 'arrows'; const el = this.el = document.createElement('div'); el.id = 'touch'; el.innerHTML = `<div class="stick"><i></i></div><div class="set foot">${B('fire', 'fist', 'Schlagen, schießen', 'fire')}${B('aimT', 'aim', 'Zielen', 'aim')}${B('jump', 'jump', 'Springen', 'jump')}${B('reload', 'reload', 'Nachladen', 'rl')}</div><div class="set swim">${B('jump', 'jump', 'Auftauchen', 'jump')}${B('dive', 'dive', 'Abtauchen', 'dive')}</div><div class="set drv">${B('left', 'left', 'Links', 'le')}${B('right', 'right', 'Rechts', 'ri')}${B('gas', 'gas', 'Gas', 'gas')}${B('brk', 'brake', 'Bremse, rückwärts', 'brk')}${B('hand', 'hand', 'Handbremse', 'hnd')}${B('horn', 'horn', 'Hupe', 'hrn')}${B('radio', 'note', 'Radio', 'rad')}${B('cam', 'cam', 'Kamera', 'cam')}${B('rec', 'rec', 'Dashcam aufnehmen', 'rec')}</div>${B('enter', 'door', 'Einsteigen, aussteigen', 'enter')}${B('pause', 'pause', 'Pause', 'pse')}${B('phone', 'phone', 'Handy', 'tl')}${B('say', 'say', 'Worte und Gesten', 'sy')}${B('mic', 'micoff', 'Mikrofon', 'mc')}`; app.append(el); this.st = el.querySelector('.stick'); this.kn = this.st.firstChild; this.eb = el.querySelector('.enter'); this.fb = el.querySelector('.fire'); this.ab = el.querySelector('.aim'); this.pt = new Map(); this.arrow = 0; this.held = new Map();

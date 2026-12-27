@@ -86,6 +86,9 @@ export function qBasis(r, ro, xx, xy, xz, yx, yy, yz, zx, zy, zz) {
 }
 
 /** Critically damped spring for scalars. */
+const O_ = [0, 0];
+/** damped spring back to rest, exact for a step of any length (far away people move in long ones, and Euler would blow up). k stiffness, c damping; gives [x, v] */
+export function ring(x, v, k, c, dt) { const h = c / 2, w = Math.sqrt(Math.max(k - h * h, 1e-6)), e = Math.exp(-h * dt), s = Math.sin(w * dt), q = Math.cos(w * dt), b = (v + h * x) / w; O_[0] = e * (x * q + b * s); O_[1] = e * ((b * w - h * x) * q - (x * w + h * b) * s); return O_; }
 export class Spring {
   constructor(x = 0, f = 4, z = 1) { this.x = x; this.v = 0; this.f = f; this.z = z; }
   step(t, dt) { const w = this.f * TAU, a = -w * w * (this.x - t) - 2 * this.z * w * this.v; this.v += a * dt; this.x += this.v * dt; return this.x; }

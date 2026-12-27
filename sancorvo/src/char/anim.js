@@ -1,7 +1,7 @@
 // Animation runtime: motion-capture clips, blending, look-at, aiming, foot and hand IK.
 import * as THREE from '../../vendor/three.js';
 import { loadPack, base } from '../core/assets.js';
-import { qMul, qInvMul, qRot, qAxis, qNlerp, qBasis, qFromTo, clamp, lerp, damp, smooth, wrap, noise1, rnd, ease } from '../core/m.js';
+import { qMul, qInvMul, qRot, qAxis, qNlerp, qBasis, qFromTo, clamp, lerp, damp, smooth, wrap, noise1, rnd, ease, ring } from '../core/m.js';
 import { HANDS, mixHand } from './rig.js';
 
 export const clips = {};
@@ -110,7 +110,7 @@ export class Animator {
   procedural(dt) {
     const t = this.time, br = Math.sin(t * (1.6 + this.breath * .5)) * .012 * this.breath; this.add('chest', 1, 0, 0, -br); this.add('clavL', 0, 0, 1, br * 1.2); this.add('clavR', 0, 0, 1, -br * 1.2); this.add('neck1', 1, 0, 0, br * .7);
     if (this.lean) { this.add('hips', 0, 0, 1, this.lean); this.add('spine2', 0, 0, 1, -this.lean * .45); } if (this.leanF) this.add('spine1', 1, 0, 0, this.leanF); if (this.blade > .002) { const k = this.blade; this.add('hips', 0, 1, 0, -.30 * k * (1 - clamp(this.speed / 1.2))); } if (this.wring) { const k = this.wring; this.add('spine2', 0, 1, 0, k * .5); this.add('chest', 0, 1, 0, k * .5); this.add('neck1', 0, 1, 0, -k * .8); } if (this.slouch) { const k = this.slouch; this.add('hips', 1, 0, 0, -k); this.add('spine2', 1, 0, 0, k * .55); this.add('chest', 1, 0, 0, k * .50); this.add('neck1', 1, 0, 0, -k * .10); }
-    const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { fl.v[i] += (-fl.x[i] * 210 - fl.v[i] * 17) * dt; fl.x[i] += fl.v[i] * dt; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
+    const fl = this.flinch; if (fl) { for (let i = 0; i < 3; i++) { const o = ring(fl.x[i], fl.v[i], 210, 17, dt); fl.x[i] = o[0]; fl.v[i] = o[1]; } this.add('spine2', 1, 0, 0, fl.x[0] * .6); this.add('spine2', 0, 0, 1, fl.x[1] * .6); this.add('head', 1, 0, 0, fl.x[0] * .8); this.add('head', 0, 1, 0, fl.x[2]); this.add('head', 0, 0, 1, fl.x[1] * .7); }
     if (this.call || this.ck > .002) { if (this.call) this.cq = this.call; const A = this.cq, k = this.ck = damp(this.ck || 0, this.call ? 1 : 0, 9, dt); this.call = null; this.add('clavR', 0, 1, 0, -A[1] * k); this.add('clavR', 0, 0, 1, -A[0] * k); for (const b of ['neck1', 'head']) { this.add(b, 1, 0, 0, A[3] * k * .5); this.add(b, 0, 0, 1, A[2] * k * .5); this.add(b, 0, 1, 0, A[4] * k * .5); } }
     // thick sleeves need a little room beside the coat, as long as the arm hangs
     const go = this.gunOut || 0; if (this.armOut || go) for (const s of 'LR') { const u = this.i('arm' + s) * 3, e = this.i('fore' + s) * 3, W = this.rig.wp, d_ = (W[u + 1] - W[e + 1]) / this.def.len[e / 3], k = clamp(d_ * 2 - .9), kg = clamp(d_ * 2.5 - .5); if (kg > 0) this.add('arm' + s, 0, 0, 1, s === 'L' ? this.armOut * k : -this.armOut * k - go * kg); }

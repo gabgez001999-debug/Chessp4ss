@@ -1,7 +1,7 @@
 // The law. Crimes add heat, heat becomes stars, stars become sirens.
 import { Line, edge, lanePt, laneYaw, route, NA, NS } from './roads.js';
 import { Driver, seen } from './traffic.js';
-import { Shooter, around } from './npc.js';
+import { Shooter, around, cliff } from './npc.js';
 import { warp, ground } from '../world/layout.js';
 import { G, mask, ALL } from '../phys/phys.js';
 import { clamp, lerp, damp, rnd, wrap } from '../core/m.js';
@@ -11,7 +11,7 @@ export class Cop extends Shooter {
   update(dt) {
     const { g, p, pol } = this, T = g.player; if (p.dead || p.inCar || p.state !== 'foot') return super.update(dt); if (!pol.stars) { p.weapon.want = false; p.want.speed = 0; p.want.yaw = null; p.anim.look = null; return; } const heavy = pol.stars > 1 && !pol.mild; this.alert = true; this.err = p.aimErr = pol.stars > 3 ? 2.2 : pol.stars > 2 ? 2.8 : 3.4; if (heavy) { this.peace = false; return super.update(dt); }
     // one star: run after him and put a hand on his shoulder
-    this.peace = true; super.update(dt); const dx = T.pos.x - p.pos.x, dz = T.pos.z - p.pos.z, d = Math.hypot(dx, dz); p.weapon.want = d < 15 && d > 1.6 && this.sight; const a = around(p, Math.atan2(dx, dz), Math.min(1.4, Math.max(.3, d - .6))); if (d > 1.05) { p.want.x = Math.sin(a); p.want.z = Math.cos(a); p.want.speed = d > 9 ? 5.7 : p.weapon.want ? 3 : 4.4; } else p.want.speed = 0; p.want.yaw = d < 12 ? Math.atan2(dx, dz) : null; p.anim.look = T.head;
+    this.peace = true; super.update(dt); const dx = T.pos.x - p.pos.x, dz = T.pos.z - p.pos.z, d = Math.hypot(dx, dz); p.weapon.want = d < 15 && d > 1.6 && this.sight; const a = around(p, Math.atan2(dx, dz), Math.min(1.4, Math.max(.3, d - .6))); if (d > 1.05 && !cliff(p, a)) { p.want.x = Math.sin(a); p.want.z = Math.cos(a); p.want.speed = d > 9 ? 5.7 : p.weapon.want ? 3 : 4.4; } else p.want.speed = 0; p.want.yaw = d < 12 ? Math.atan2(dx, dz) : null; p.anim.look = T.head;
   }
 }
 class Unit {
@@ -21,7 +21,7 @@ class Unit {
   update(dt) {
     const { g, k, pol, D } = this, T = g.player; this.t += dt; if (k.dead) return; const tx = pol.stars ? pol.last.x : k.p.x, tz = pol.stars ? pol.last.z : k.p.z, d = Math.hypot(T.pos.x - k.p.x, T.pos.z - k.p.z), tv = T.inCar ? T.inCar.speed : Math.hypot(T.vel.x, T.vel.z); if (k.wrecked) { this.mode = 'foot'; return; }
     if (this.mode === 'drive') {
-      const m = k.driver; if (!m || m.dead) { this.out(); return; } if (!pol.stars) { k.siren = false; D.cruise = 9; if ((this.T -= dt) < 0 || D.path.len - D.s < 12) { this.T = 12; const a = rnd() * 6.28, r = route(k.p.x, k.p.z, k.p.x + Math.sin(a) * 260, k.p.z + Math.cos(a) * 260); D.path = new Line(r); D.s = 0; } D.grip = 3; D.update(dt); return; } D.grip = 8.5;
+      const m = k.driver; if (!m || m.dead) { this.out(); return; } D.pushy = pol.stars > 0; if (!pol.stars) { k.siren = false; D.cruise = 9; if ((this.T -= dt) < 0 || D.path.len - D.s < 12) { this.T = 12; const a = rnd() * 6.28, r = route(k.p.x, k.p.z, k.p.x + Math.sin(a) * 260, k.p.z + Math.cos(a) * 260); D.path = new Line(r); D.s = 0; } D.grip = 3; D.update(dt); return; } D.grip = 8.5;
       const see = pol.eyes > 0, close = d < 42 && see && !g.phys.ray(k.p.x, k.p.y + 1, k.p.z, (T.pos.x - k.p.x) / d, (T.pos.y + .3 - k.p.y) / d * 1, (T.pos.z - k.p.z) / d, d - 2, WLD, k.b); const slow = tv < 4.5 && (!T.inCar || T.inCar.speed < 4);
       if (see && slow && d < (T.inCar ? 15 : 21) && Math.abs(T.pos.y - k.p.y) < 4) { D.halt = .5; k.throttle = 0; k.brake = k.vf > 1.3 ? 1 : 0; k.hand = k.vf > 1.3 ? 0 : 1; k.steer = 0; k.aim = null; if (k.speed < 1.6) this.out(); return; }
       if (close) { const q = T.inCar, lead = clamp(d / (k.speed + 6), 0, 1.2), x = T.pos.x + (q ? q.v.x : T.vel.x) * lead, z = T.pos.z + (q ? q.v.z : T.vel.z) * lead; D.path = new Line([[k.p.x, k.p.z], [x, z], [x + (x - k.p.x) * .4, z + (z - k.p.z) * .4]]); D.s = 0; D.path.hint = 0; const ram = pol.stars > 1 && q && !pol.mild; D.skip = ram ? q : null; D.cruise = clamp((q ? q.speed : 2) + (ram ? 5 + d * .35 : (d - 9) * .7), 3, 44); }

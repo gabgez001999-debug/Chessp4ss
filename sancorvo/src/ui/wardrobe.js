@@ -22,7 +22,7 @@ export class Wardrobe {
   }
   get look() { return cleanLook(this.A.set.ava || PLAIN); }
   /** not in the middle of something else */
-  why() { const g = this.g, p = g.player; if (!g.playing) return ''; if (g.missions?.cur) return 'Im Auftrag bleibst du Milo'; if (p.inCar || p.state === 'enter') return 'Steig erst aus'; if (g.police?.stars) return 'Erst die Polizei abhängen'; if (p.held?.s === 'B') return 'Leg erst das Paket ab'; return p.state !== 'foot' || p.busy || p.dead ? 'Das geht gerade nicht' : ''; }
+  why() { const g = this.g, p = g.player; if (!g.playing) return ''; if (g.missions?.cur) return 'Im Auftrag bleibst du Milo'; if (g.jobs?.cur) return 'Erst den Auftrag beenden'; if (p.inCar || p.state === 'enter') return 'Steig erst aus'; if (g.police?.stars) return 'Erst die Polizei abhängen'; if (p.held?.s === 'B') return 'Leg erst das Paket ab'; return p.state !== 'foot' || p.busy || p.dead ? 'Das geht gerade nicht' : ''; }
   /** in the story he is Milo, whatever he wears; everywhere else he is who he likes */
   story() { const L = this.look; return this.wear(L.m === 'milo' ? L : PLAIN); }
   mine() { return this.wear(this.look); }

@@ -7,7 +7,7 @@ import { Ragdoll } from '../phys/ragdoll.js';
 import { RP, G, mask, ALL, surface } from '../phys/phys.js';
 import { ground } from '../world/layout.js';
 import { wave, sea } from '../render/wave.js';
-import { clamp, lerp, damp, wrap, smooth, ease, rnd, qRot } from '../core/m.js';
+import { clamp, lerp, damp, wrap, smooth, ease, rnd, qRot, ring } from '../core/m.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), e = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), T = new Float32Array(4), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), SOLID = mask(ALL, G.WORLD | G.PROP | G.VEH), R = .26, H = .60, MID = R + H;
 let ctrl = null, ids = 1;
@@ -164,7 +164,7 @@ export class Person {
   /** press a dent into skin or cloth at a world point; springs back and wobbles */
   poke(p, dir, depth, radius = .06, hold = 0) { let s = 0; for (let i = 1; i < 6; i++) if (this.dents[i].live < this.dents[s].live) s = i; const D = this.dents[s], u = this.human.dent.uDent.value[s], w = this.human.dent.uDentD.value[s]; D.live = 1; D.d = hold ? depth : depth * .35; D.v = depth * 32; D.p = { x: p.x, y: p.y, z: p.z }; D.dir = dir; D.r = radius; D.k = depth; u.set(p.x, p.y, p.z, radius); w.set(dir.x, dir.y, dir.z, D.d); return D; }
   skin(dt) {
-    const U = this.human.dent.uDent.value, W = this.human.dent.uDentD.value; const free = []; this.dents.forEach((D, i) => { if (D.own) return; if (D.live > 0 && D.k) { D.live -= dt * 2.4; D.v += (-D.d * 900 - D.v * 16) * dt; D.d += D.v * dt; if (D.live <= 0) { D.k = 0; W[i].w = 0; } else W[i].w = clamp(D.d, -.02, .05); } else free.push(i); }); if (this.lod > 0 || !this.hero && this.state !== 'rag') return;
+    const U = this.human.dent.uDent.value, W = this.human.dent.uDentD.value; const free = []; this.dents.forEach((D, i) => { if (D.own) return; if (D.live > 0 && D.k) { D.live -= dt * 2.4; [D.d, D.v] = ring(D.d, D.v, 900, 16, dt); if (D.live <= 0) { D.k = 0; W[i].w = 0; } else W[i].w = clamp(D.d, -.02, .05); } else free.push(i); }); if (this.lod > 0 || !this.hero && this.state !== 'rag') return;
     // steady contact with walls, cars and floor: find where the body touches and let it give
     const P = this.phys, pts = this.state === 'rag' ? PROBE_RAG : this.state === 'seat' ? PROBE_SEAT : PROBE; for (const [bn, r, off] of pts) { if (!free.length) break; this.bone(bn, a); if (off) { const g = this.human.rig.wq, i = this.human.rig.i(bn) * 4; b.set(off[0], off[1], off[2]).applyQuaternion(q.set(g[i], g[i + 1], g[i + 2], g[i + 3])).applyQuaternion(this.human.group.quaternion); a.add(b); } const n = P.near(a.x, a.y, a.z, SOLID); if (!n || n.tag?.ref === this.inCar && this.inCar) continue; if (n.d > r || n.d < 1e-4) continue; const s = n.inside ? -1 : 1, i = free.pop(), dx = (a.x - n.x) / n.d * s, dy = (a.y - n.y) / n.d * s, dz = (a.z - n.z) / n.d * s, dep = n.inside ? r + n.d : r - n.d; U[i].set(n.x, n.y, n.z, r * 1.7 + .02); W[i].set(dx, dy, dz, clamp(dep, 0, .035)); }
     for (const i of free) if (!this.dents[i].k) W[i].w = 0;

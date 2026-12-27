@@ -23,21 +23,43 @@ function rawHill(u, v) {
   const dn = V0 - v, dw = W0 - u, a = Math.min(1, smooth(0, 300, dn) * 1 + .62 * smooth(0, 250, dw) * smooth(130, -30, v)); if (a <= 0) return 0;
   const n = fbm2(u / 190 + 3, v / 190, 4, 7) * .5 + .5, r = 1 - Math.abs(noise2(u / 120, v / 120 + 5, 3)); return a * (22 + 95 * n * (.55 + .6 * r));
 }
-export const hillRoad = [];
+/** KN: the kerb line of the last street, where the hill road begins; RISE: how high it is when it has crossed the pavement */
+export const hillRoad = [], KN = V0 + WALK, RISE = .165, HILL_W = 4.6, VERGE = .55;   // VERGE: the gravel edge beside the asphalt, this wide and 40 cm down
 {
-  const P = HILL; for (let i = 0; i < P.length - 1; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(2, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 4)); for (let k = 0; k < n; k++) hillRoad.push({ u: cat(a[0], b[0], c[0], d[0], k / n), v: cat(a[1], b[1], c[1], d[1], k / n) }); }
-  hillRoad.push({ u: 190, v: -404 }); const N = hillRoad.length; for (const p of hillRoad) p.h = elev(p.u, Math.max(p.v, V0)) + rawHill(p.u, p.v) * .8;
-  for (let q = 0; q < 2600; q++) for (let i = 1; i < N - 1; i++) { if (hillRoad[i].v > V0) { hillRoad[i].h = elev(hillRoad[i].u, hillRoad[i].v); continue; } hillRoad[i].h += ((hillRoad[i - 1].h + hillRoad[i + 1].h) / 2 - hillRoad[i].h) * .8; }
+  const P = HILL, L = []; for (let i = 0; i < P.length - 1; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(2, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / 4)); for (let k = 0; k < n; k++) L.push({ u: cat(a[0], b[0], c[0], d[0], k / n), v: cat(a[1], b[1], c[1], d[1], k / n) }); }
+  L.push({ u: 190, v: -404 }); L.forEach((p, i) => { const q = L[i - 1]; if (q) for (const v of p.v < q.v ? [KN, V0] : [V0, KN]) if ((q.v - v) * (p.v - v) < 0) hillRoad.push({ u: lerp(q.u, p.u, (v - q.v) / (p.v - q.v)), v }); hillRoad.push(p); });
+  const H = hillRoad, N = H.length, l = H.map((p, i) => i ? Math.hypot(p.u - H[i - 1].u, p.v - H[i - 1].v) : 0); for (const p of H) p.h = elev(p.u, Math.max(p.v, V0)) + rawHill(p.u, p.v) * .8;
+  // flush with the street where it begins, then up to the height of the pavement
+  for (const p of H) if (p.v > V0 - .01) p.h = elev(p.u, p.v) + lerp(-.05, RISE, clamp((KN - p.v) / WALK));
+  for (let q = 0; q < 2600; q++) for (let i = 1; i < N - 1; i++) if (H[i].v < V0 - .01) H[i].h += ((H[i - 1].h * l[i + 1] + H[i + 1].h * l[i]) / (l[i] + l[i + 1]) - H[i].h) * .8;
+  // as it is drawn: one row across the road at every point, the first and the last one along the kerb line. s = way along the asphalt
+  let s = 0; for (const p of H) [p.x, p.z] = warp(p.u, p.v); H.forEach((p, i) => { const a = H[Math.max(0, i - 1)], b = H[Math.min(N - 1, i + 1)], k = 1 / Math.hypot(b.x - a.x, b.z - a.z); p.dx = (b.x - a.x) * k; p.dz = (b.z - a.z) * k; if (p.v > KN - .01) { const [x, z] = warp(p.u + 1, p.v), e = (i < N / 2 ? 1 : -1) / Math.hypot(x - p.x, z - p.z); p.dx = (z - p.z) * e; p.dz = -(x - p.x) * e; } if (i && p.v < KN + .01) s += Math.hypot(p.x - a.x, p.z - a.z) * (a.v < KN + .01 ? 1 : 0); p.s = s; });
+  // the streets lean a little to one side: so does the road where it leaves them, k = metres up for each metre to the right
+  for (const e of [0, 1]) { const L = e ? [...H].reverse() : H, n = L.findIndex(p => p.v < V0 + .01); for (let i = 0; i < n + 6; i++) { const p = L[i], q = L[Math.min(i, n)], h = o => elev(...unwarp(q.x - q.dz * o, q.z + q.dx * o)); p.k = (h(HILL_W) - h(-HILL_W)) / (2 * HILL_W) * clamp((n + 6 - i) / 6); } }
 }
-const HG = new Map(), hk = (a, b) => (a + 200) * 1000 + b + 200;
-hillRoad.forEach((p, i) => { const a = Math.floor(p.u / 24), b = Math.floor(p.v / 24); for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) { const k = hk(a + x, b + y); (HG.get(k) || HG.set(k, []).get(k)).push(i); } });
-/** distance to the hill road and its height there */
+/** height of the asphalt or its gravel edge at a world position, exactly as drawn; i = the part of the road nearest to it */
+function paved(x, z, i) {
+  let h = null; for (let n = Math.max(0, i - 2); n < Math.min(hillRoad.length - 1, i + 3); n++) {
+    const a = hillRoad[n], b = hillRoad[n + 1]; if (a.v > KN + .01 || b.v > KN + .01) continue; const edge = Math.max(a.v, b.v) < V0 + .01;
+    for (const [o, q, c, d] of [[-HILL_W, 0, HILL_W, 0], ...(edge ? [[-HILL_W - VERGE, .4, -HILL_W, 0], [HILL_W, 0, HILL_W + VERGE, .4]] : [])]) {
+      const P = (p, w, y) => [p.x - p.dz * w, p.z + p.dx * w, p.h + .05 - y + w * (p.k || 0)], A = P(a, o, q), B = P(a, c, d), C = P(b, o, q), D = P(b, c, d);
+      for (const [e, f, g] of [[A, B, C], [B, D, C]]) { const t = (f[0] - e[0]) * (g[1] - e[1]) - (g[0] - e[0]) * (f[1] - e[1]), m = ((x - e[0]) * (g[1] - e[1]) - (g[0] - e[0]) * (z - e[1])) / t, r = ((f[0] - e[0]) * (z - e[1]) - (x - e[0]) * (f[1] - e[1])) / t; if (m >= -1e-4 && r >= -1e-4 && m + r <= 1.0002) { const y = e[2] + m * (f[2] - e[2]) + r * (g[2] - e[2]); if (h === null || y > h) h = y; } }
+    }
+  } return h;
+}
+const HG = new Map(), hk = (a, b) => (a + 200) * 1000 + b + 200, REACH = 96;
+hillRoad.forEach((p, i) => { const a = Math.floor(p.u / 48), b = Math.floor(p.v / 48); for (let x = -2; x < 3; x++) for (let y = -2; y < 3; y++) { const k = hk(a + x, b + y); (HG.get(k) || HG.set(k, []).get(k)).push(i); } });
+/** the hill road seen from here: d = how far to its middle, h = its height there, i = which part of it, m = a mean over all its parts nearby, the closest counting most, so that the ground between two bends has no step */
 export function nearHill(u, v) {
-  const L = HG.get(hk(Math.floor(u / 24), Math.floor(v / 24))); if (!L) return null; let best = 1e9, h = 0;
-  for (const i of L) { const a = hillRoad[i], b = hillRoad[i + 1]; if (!b) continue; const dx = b.u - a.u, dz = b.v - a.v, t = clamp(((u - a.u) * dx + (v - a.v) * dz) / (dx * dx + dz * dz)), d = Math.hypot(u - a.u - dx * t, v - a.v - dz * t); if (d < best) { best = d; h = lerp(a.h, b.h, t); } }
-  return { d: best, h };
+  const L = HG.get(hk(Math.floor(u / 48), Math.floor(v / 48))); if (!L) return null; let best = 1e9, h = 0, W = 0, M = 0, n = 0;
+  for (const i of L) { const a = hillRoad[i], b = hillRoad[i + 1]; if (!b) continue; const dx = b.u - a.u, dz = b.v - a.v, t = clamp(((u - a.u) * dx + (v - a.v) * dz) / (dx * dx + dz * dz)), x = u - a.u - dx * t, z = v - a.v - dz * t, d2 = x * x + z * z, H = a.h + (b.h - a.h) * t, w = 1 / (d2 * d2 * d2 + .02); W += w; M += w * H; if (d2 < best) { best = d2; h = H; n = i; } } best = Math.sqrt(best); return best > REACH ? null : { d: best, h, m: M / W, i: n };
 }
-export const HILL_W = 4.6;
+/** the hills make room for the road: a flat shoulder, then gently up and gently down. o: raw height */
+function shoulder(u, v, o, r) { const e = Math.max(0, r.d - HILL_W - 3.4), q = e * (1 + .3 * noise2(u / 26, v / 26, 6) * clamp(e / 12)), hi = r.m + q * (.40 + q * .009), lo = r.m - q * (.44 + q * .006), k = Math.min(7, e * .45) + 1e-6, t = clamp(.5 + .5 * (hi - o) / k), a = lerp(hi, o, t) - k * t * (1 - t), s = clamp(.5 + .5 * (a - lo) / k); return lerp(lerp(lo, a, s) + k * s * (1 - s), o, smooth(70, REACH, r.d)); }
+/** the two gaps in the pavement where the hill road leaves the town: their middle (u) and half their width */
+export const MOUTH = [0, 1].map(e => { const [a, b] = e ? hillRoad.slice(-3) : hillRoad.slice(1).filter(p => p.v < KN + .01).slice(0, 2); return (a.u + b.u) / 2; }), MOUTH_W = 5.5;
+/** the asphalt between the hill road and the pavement there */
+export const mouth = (u, v) => { const m = Math.min(...MOUTH.map(a => Math.abs(u - a))); const q = 1 - clamp((m - 4.55) / (MOUTH_W - 4.55)); return elev(u, v) + (RISE + .05 * q) * clamp((KN - v) / WALK) - .03 * q; };
 const BEACH = [[126, 2.0], [134, 1.75], [152, 1.35], [172, .5], [183, 0], [196, -.95], [215, -2.4], [260, -6], [340, -11], [430, -15], [900, -26]];
 function beach(v) { for (let i = 1; i < BEACH.length; i++) if (v < BEACH[i][0]) { const a = BEACH[i - 1], b = BEACH[i]; return lerp(a[1], b[1], inv(a[0], b[0], v)); } return -26; }
 const inv = (a, b, x) => clamp((x - a) / (b - a));
@@ -48,7 +70,19 @@ export function terrain(u, v) {
   if (v > CITY.v1) { const land = beach(v) + (v < 185 ? noise2(u / 9, v / 9, 2) * .10 + noise2(u / 31, v / 31, 4) * .16 : noise2(u / 14, v / 14, 5) * .25); if (v < CITY.prom && u < u0) return u < 432 ? elev(u, v) + CURB : lerp(elev(432, v) + CURB, HARB.y, (u - 432) / (u0 - 432)); if (u < 418) return land + (u < W0 ? rawHill(u, v) * smooth(150, 105, v) : 0); if (u < u0 || v > v1 || u > u1) return Math.min(land, lerp(land, -9, smooth(418, u0, u))); return HARB.y; }
   if (u > W1) { if (u > u1 + 0) return -9 + smooth(-180, -330, v) * 14 + rawHill(u, v); const b = lerp(elev(W1, v) + CURB, HARB.y, smooth(W1, u0, u)); if (v > v0) return b; return lerp(b, elev(W1, v) + CURB, smooth(v0, v0 - 60, v)) + (v < V0 ? rawHill(u, v) : 0); }
   const b = elev(clamp(u, W0, W1), Math.max(v, V0)) + CURB + rawHill(u, v), r = v < V0 + 2 ? nearHill(u, v) : null;
-  if (r) { if (r.d < HILL_W + .8) return r.h; return lerp(r.h, b, smooth(HILL_W + .8, 24, r.d)); } return b;
+  return r ? r.d <= HILL_W ? r.h + .05 : shoulder(u, v, b, r) : b;
+}
+/** the ground under and beside the hill road: it stays a little below the asphalt */
+export function bed(u, v) { const r = nearHill(u, v); return r && r.d < HILL_W + .5 ? r.m - (v < V0 - 1 ? .3 : .02) : terrain(u, v); }
+/** the ground outside the town as it is drawn. Feet and things stand on these triangles, not on the formula behind them. {u,v = corner, a,b = cell, nu,nv, H = heights with one row more all round, F = fine cells: 5 x 5 heights} */
+export const relief = [];
+const tri = (p, q, r, s, x, y, odd) => odd ? y > x ? p + y * (r - p) + x * (s - r) : p + x * (q - p) + y * (s - q) : x + y <= 1 ? p + x * (q - p) + y * (r - p) : s + (1 - x) * (r - s) + (1 - y) * (q - s);
+function drawn(u, v) {
+  for (const P of relief) {
+    let x = (u - P.u) / P.a, y = (v - P.v) / P.b; if (x < 0 || y < 0 || x > P.nu || y > P.nv) continue; const i = Math.min(P.nu - 1, x | 0), j = Math.min(P.nv - 1, y | 0), F = P.F?.get(j * P.nu + i); x -= i; y -= j;
+    if (F) { x *= 4; y *= 4; const a = Math.min(3, x | 0), b = Math.min(3, y | 0), n = b * 5 + a; return tri(F[n], F[n + 1], F[n + 5], F[n + 6], x - a, y - b, (a + b) & 1); }
+    const W = P.nu + 3, n = (j + 1) * W + i + 1, H = P.H; return tri(H[n], H[n + 1], H[n + W], H[n + W + 1], x, y, (i + j) & 1);
+  }
 }
 /** extra floors: piers, quays, ramps. {x,z,ry,hx,hz,top(lx,lz)} */
 /** land behind an upright quay wall: the sea in front of it is deep right up to the stone, so no surf there */
@@ -63,8 +97,11 @@ export function place(u, v) {
   return { i, j, road: a && s ? 'x' : a ? 'a' : s ? 's' : null };
 }
 export function groundUV(u, v) {
-  if (u >= W0 && u <= W1 && v >= V0 && v <= V1) { const p = place(u, v), e = elev(u, v); if (p.road) return e; const R = 4, du = Math.abs(u - AU[p.i]) - AW[p.i] / 2, dv = Math.abs(v - SV[p.j]) - SW[p.j] / 2; if (du < R && dv < R && du > 0 && dv > 0 && Math.hypot(R - du, R - dv) > R) return e; return e + CURB; }
-  return terrain(u, v);
+  const r = v < KN ? nearHill(u, v) : null, h = r && r.d < HILL_W + VERGE + 1 ? paved(...warp(u, v), r.i) : null;
+  if (u >= W0 && u <= W1 && v >= V0 && v <= V1) {
+    if (h !== null) return h; const e = elev(u, v); if (v < KN) return MOUTH.some(m => Math.abs(u - m) < MOUTH_W) ? mouth(u, v) : e + CURB; const p = place(u, v); if (p.road) return e; const R = 4, du = Math.abs(u - AU[p.i]) - AW[p.i] / 2, dv = Math.abs(v - SV[p.j]) - SW[p.j] / 2; if (du < R && dv < R && du > 0 && dv > 0 && u > W0 + WALK && u < W1 - WALK && Math.hypot(R - du, R - dv) > R) return e; return e + CURB;
+  }
+  const g = drawn(u, v) ?? terrain(u, v); return h !== null && h > g ? h : g;
 }
 /** height of the walkable surface at a world position; y limits which deck counts (under a pier the sea bed is the floor) */
 export function ground(x, z, y = 1e9) {

@@ -2,7 +2,7 @@
 import * as R from '../../vendor/rapier.js';
 import { HIT } from '../world/hit.js';
 import { clamp, hash } from '../core/m.js';
-import { unwarp, place, CITY, HARB, ZONES } from '../world/layout.js';
+import { unwarp, place, CITY, HARB, ZONES, KN, HILL_W, nearHill } from '../world/layout.js';
 export const RP = R.default ?? R;
 export const G = { WORLD: 1, PROP: 2, VEH: 4, CHAR: 8, RAG: 16, DEB: 32 };
 export const mask = (is, hits) => (is << 16) | hits;
@@ -82,6 +82,6 @@ function sweep(a, b, dx, dz, vx, vz, T) {
 }
 const MATS = { bench: 'wood', crate: 'wood', pallet: 'wood', lounger: 'wood', palm: 'wood', tree: 'wood', pine: 'wood', planter: 'stone', cone: 'plastic', bin: 'metal' };
 /** what is underfoot: asphalt | stone | sand | grass | wood | metal */
-export function surface(x, z, tag) { if (tag && tag.mat) return tag.mat; const [u, v] = unwarp(x, z), p = place(u, v); if (!p.out) { if (p.road) return 'asphalt'; if (v > CITY.v1) return v > CITY.v1 + 3 && v < CITY.v1 + 6.4 ? 'asphalt' : 'stone'; const i = clamp(p.i - (u < AU_(p.i) ? 1 : 0), 0, 7), j = clamp(p.j - (v > SV_(p.j) ? 1 : 0), 0, 5), z = ZONES[j]?.[i]; return z === 'villa' || z === 'park' || z === 'flat' || z === 'park2' ? 'grass' : 'stone'; } if (u > 418 && u < HARB.u1 && v > HARB.v0 - 60 && v < HARB.v1) return 'stone'; return v > 95 ? 'sand' : 'grass'; }
+export function surface(x, z, tag) { if (tag && tag.mat) return tag.mat; const [u, v] = unwarp(x, z), p = place(u, v); if (v < KN && (nearHill(u, v)?.d ?? 9) < HILL_W) return 'asphalt'; if (!p.out) { if (p.road) return 'asphalt'; if (v > CITY.v1) return v > CITY.v1 + 3 && v < CITY.v1 + 6.4 ? 'asphalt' : 'stone'; const i = clamp(p.i - (u < AU_(p.i) ? 1 : 0), 0, 7), j = clamp(p.j - (v > SV_(p.j) ? 1 : 0), 0, 5), z = ZONES[j]?.[i]; return z === 'villa' || z === 'park' || z === 'flat' || z === 'park2' ? 'grass' : 'stone'; } if (u > 418 && u < HARB.u1 && v > HARB.v0 - 60 && v < HARB.v1) return 'stone'; return v > 95 ? 'sand' : 'grass'; }
 import { AU, SV } from '../world/layout.js'; const AU_ = i => AU[i], SV_ = i => SV[i];
 export const GRIP = { asphalt: 1, stone: .95, sand: .62, grass: .68, wood: .92, metal: .8, leaf: .6 };

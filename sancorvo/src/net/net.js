@@ -12,7 +12,7 @@ import { clips } from '../char/anim.js';
 import { G, mask, ALL } from '../phys/phys.js';
 import { clamp, wrap, rnd } from '../core/m.js';
 /** raise this whenever two versions could misunderstand each other */
-export const PROTO = 3; export { MAX };
+export const PROTO = 4; export { MAX };
 const now = () => performance.now(), IN = 165, OUT = 205, WLD = mask(ALL, G.WORLD), r3 = x => Math.round(x * 1000) / 1000, num = (x, lo = -2000, hi = 2000) => typeof x === 'number' && x >= lo && x <= hi ? x : NaN, vec = (a, lo, hi) => { if (!Array.isArray(a) || a.length < 3) return null; const o = { x: num(a[0], lo, hi), y: num(a[1], lo, hi), z: num(a[2], lo, hi) }; return Number.isFinite(o.x + o.y + o.z) ? o : null; }, arr = v => [r3(v.x), r3(v.y), r3(v.z)], isCar = e => !!e?.half;
 /** a name somebody typed, on this device or another: short, one line, nothing invisible */
 export const cleanName = s => [...String(s ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}<>]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 14).join('');
@@ -50,10 +50,10 @@ export class Net {
   redress(me) { this.name = cleanName(me.name) || 'Spieler'; this.ava = cleanLook(me.ava); this.hello(); }
   /** somebody is gone: what they looked after goes to whoever is closest */
   leave(id, quiet) {
-    const P = this.peers.get(id); if (!P) return; this.peers.delete(id); for (const r of [...this.reps.values()]) if (r.own === id) this.lost(r, P); if (P.ok && !quiet) this.on.left?.(P); this.on.list?.();
+    const P = this.peers.get(id); if (!P) return; this.g.jobs?.gone(id); this.peers.delete(id); for (const r of [...this.reps.values()]) if (r.own === id) this.lost(r, P); if (P.ok && !quiet) this.on.left?.(P); this.on.list?.();
   }
   /** no word about this any more because its owner is away: the closest of us keeps it going until they are back */
-  lost(r, P) { const e = r.p || r.k; if (this.dead || !e || r.player) { r.drop(); return; } if (this.closest(e) !== this.id) { r.stale = true; r.seen = now(); return; } this.adopt(r); e.was = P.h + ':' + r.n; this.was.set(e.was, e); }
+  lost(r, P) { const e = r.p || r.k; if (this.dead || !e || r.player || r.job) { r.drop(); return; } if (this.closest(e) !== this.id) { r.stale = true; r.seen = now(); return; } this.adopt(r); e.was = P.h + ':' + r.n; this.was.set(e.was, e); }
   /** they are back and speak of something we kept for them: it is theirs again, unless we sit at its wheel by now */
   back(P, n) { const k = P.h + ':' + n, e = this.was.get(k); if (!e) return null; if ((isCar(e) ? e.dead : e.gone) || e.net || e.was !== k) { this.was.delete(k); return null; } if (isCar(e) && this.aboard(e) && this.g.player.seatS === 1) return null; this.was.delete(k); e.was = null; return this.handOver(e, P.id, n); }
   aboard(k) { return this.g.player?.inCar === k; }
@@ -110,7 +110,7 @@ export class Net {
     if (this.dead || !this.link) return; const g = this.g, t = now(); g.slow = 1; g.stopT = 0; this.thin = this.link.kind === 'web' && [...this.peers.keys()].some(id => this.link.how(id) !== 'direkt'); if (this.lead !== this.led) { this.led = this.lead; if (this.led) this.apply(); this.on.list?.(); }
     const gap = t - (this.uT ?? t); this.uT = t; if (gap > 700) { for (const r of this.reps.values()) r.seen += gap; for (const P of this.peers.values()) P.heard += gap; }   // it was us who slept
     const max = this.thin ? 5500 : 3500; for (const r of [...this.reps.values()]) { const old = t - (r.seen || t); if (old > max && (!r.stale || old > 7000)) { const P = this.peers.get(r.own); if (r.k && this.aboard(r.k) || P && !r.stale && t - P.heard > max - 300) this.lost(r, P || { h: hash(r.own) }); else r.drop(); continue; } if (r.p) r.update(dt); }
-    if (this.led && t - this.skyT > 2500) { this.skyT = t; this.tell({ e: 'sky', h: r3(g.hour), r: r3(g.rainT), t: r3(g.phys.t), z: g.holdTime ? 1 : 0 }); } this.send(); for (const [w, L] of this.shots) if (t - L.t > 90) { this.shots.delete(w); this.tell({ e: 'sh', n: this.num(w.who), w: w.kind, L: L.p }); } if (t - this.evT > (this.link.kind === 'room' ? 90 : 45)) { this.evT = t; this.flush(); }
+    if (this.led && t - this.skyT > 2500) { this.skyT = t; this.tell({ e: 'sky', t: r3(g.phys.t), ...(g.jobs?.sky ? {} : { h: r3(g.hour), r: r3(g.rainT), z: g.holdTime ? 1 : 0 }) }); } this.send(); for (const [w, L] of this.shots) if (t - L.t > 90) { this.shots.delete(w); this.tell({ e: 'sh', n: this.num(w.who), w: w.kind, L: L.p }); } if (t - this.evT > (this.link.kind === 'room' ? 90 : 45)) { this.evT = t; this.flush(); }
   }
   /** how many of theirs are around, so that two towns together are not twice as full */
   count(kind) { let n = 0; const me = this.g.player.pos; for (const r of this.reps.values()) if (r.kind === kind && !r.stale && (kind === 1 ? r.p && !r.p.role && !r.p.inCar && !r.p.dead && Math.hypot(r.s.x - me.x, r.s.z - me.z) < 90 : r.s.civil && Math.hypot(r.s.x - me.x, r.s.z - me.z) < 170)) n++; return n; }
@@ -153,7 +153,7 @@ export class Net {
   got(id, m) {
     const g = this.g, P = this.peers.get(id); if (!P || !m || typeof m !== 'object' || this.dead) return; if (m.e === 'hi') { if (m.q) this.hello(id); if (m.v !== PROTO) { if (!P.old) { P.old = true; this.on.old?.(cleanName(m.n) || 'Jemand', m.v > PROTO); } return; } const fresh = !P.ok, was = P.ava && JSON.stringify(P.ava); P.name = cleanName(m.n) || 'Spieler'; P.ava = cleanLook(m.a); P.born = now() - (num(m.b, 0, 1e9) || 0); P.ok = true; P.in = !!m.on; P.mic = !!m.m; if (fresh) this.on.joined?.(P); else if (was !== JSON.stringify(P.ava)) this.rep(id, P.n)?.drop(); this.on.list?.(); return; } if (!P.ok) return; if (m.e === 'on') { P.in = true; this.on.list?.(); return; } if (m.e === 'mic') { P.mic = !!m.on; this.on.list?.(); return; } if (m.e === 'set') { if (id === this.host) this.obey(m.r); return; } if (!this.ready) return; const r = Number.isInteger(m.n) ? this.rep(id, m.n) : null, p = r?.p, k = r?.k;
     switch (m.e) {
-      case 'sky': if (id === this.host) { const h = num(m.h, 0, 24), t = num(m.t, 0, 1e7), q = num(m.r, 0, 1); if (h >= 0 && Math.abs(h - g.hour) > .02) g.hour = h; if (q >= 0) g.rainT = q; g.rainN = 1e9; if (t >= 0) { const d = t + this.link.rtt(id) / 2000 - g.phys.t; g.phys.t += Math.abs(d) > 1.5 ? d : d * .2; } g.holdTime = !!m.z; } break;
+      case 'sky': if (id === this.host) { const h = num(m.h, 0, 24), t = num(m.t, 0, 1e7), q = num(m.r, 0, 1); const own = g.jobs?.sky; if (h >= 0 && !own && Math.abs(h - g.hour) > .02) g.hour = h; if (q >= 0 && !own) g.rainT = q; g.rainN = 1e9; if (t >= 0) { const d = t + this.link.rtt(id) / 2000 - g.phys.t; g.phys.t += Math.abs(d) > 1.5 ? d : d * .2; } if (!own && 'z' in m) g.holdTime = !!m.z; } break;
       case 'act': if (p && !p.inCar && p.state !== 'rag' && clips[m.a] && m.o) { const o = {}; for (const c of ACT) if (Number.isFinite(num(m.o[c], -20, 60))) o[c] = m.o[c]; if (m.o.path) { o.path = m.o.path.slice(0, 8).map(([t, v]) => [clamp(+t || 0), vec(v)]); if (o.path.length < 2 || o.path.some(q => !q[1] || Math.hypot(q[1].x - p.pos.x, q[1].z - p.pos.z) > 9)) break; o.path[0][1] = { x: p.pos.x, y: p.pos.y, z: p.pos.z }; } const H = m.o.hands; if (Array.isArray(H) && H.length === 5 && H.every(x => Number.isFinite(num(x)))) o.hands = { x: H[0], y: H[1], z: H[2], nx: H[3], nz: H[4] }; o.one = !!m.o.one; o.free = !!m.o.free; if (p.state === 'swim') p.solid(true); p.yaw = num(m.y, -10, 10) || 0; p.act(m.a, o); r.far = 0; } break;
       case 'jp': { const v = vec(m.v, -30, 30); if (p && v && p.state === 'foot' && !p.inCar) p.leap(Math.hypot(v.x, v.z), v); break; }
       case 'in': if (p && !p.inCar && p.state !== 'rag') { const c = this.byRef(m.c); if (c?.seat && Math.hypot(c.p.x - p.pos.x, c.p.z - p.pos.z) < 14) { if (p.state === 'act' || p.state === 'air') p.state = 'foot'; p.enter(c, [1, -1, 2, -2].includes(m.s) ? m.s : -1); r.off = 0; } } break;
@@ -188,5 +188,5 @@ export class Net {
   // ---------------------------------------------------------------- rules of the room
   obey(r) { if (!r || typeof r !== 'object') return; for (const k in RULES) { const v = num(r[k], -1, 24); if (Number.isFinite(v)) this.rules[k] = v; } this.apply(); }
   rule(k, v) { if (!this.lead || !(k in RULES)) return; this.rules[k] = v; this.apply(); this.tell({ e: 'set', r: this.rules }); this.skyT = 0; }
-  apply() { if (!this.ready) return; const g = this.g, r = this.rules; g.traffic.k = r.cars; g.folk.k = r.folk; g.police.on = r.law > 0; if (!r.law) g.police.reset(); if (this.lead) { if (r.time >= 0) { g.hour = r.time; g.holdTime = true; } else g.holdTime = false; if (r.rain >= 0) { g.rainT = r.rain; g.rainN = 1e9; } else if (g.rainN > 1e6) { g.rainT = 0; g.rainN = 200 + rnd() * 300; } } for (const q of this.reps.values()) if (q.player && q.p) q.p.friend = !r.pvp; this.on.rules?.(); }
+  apply() { if (!this.ready) return; const g = this.g, r = this.rules; g.traffic.k = r.cars; g.folk.k = r.folk; g.police.on = r.law > 0; if (!r.law) g.police.reset(); if (this.lead) { if (r.time >= 0) { g.hour = r.time; g.holdTime = true; } else g.holdTime = false; if (r.rain >= 0) { g.rainT = r.rain; g.rainN = 1e9; } else if (g.rainN > 1e6) { g.rainT = 0; g.rainN = 200 + rnd() * 300; } } for (const q of this.reps.values()) if (q.player && q.p) q.p.friend = !r.pvp; g.jobs?.tune(); this.on.rules?.(); }
 }
