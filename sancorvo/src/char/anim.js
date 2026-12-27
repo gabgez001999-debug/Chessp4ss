@@ -164,9 +164,11 @@ export class Animator {
    * key = what is being held: when it changes, the hand travels over there instead of jumping.
    */
   reach(s, pos, q, { off = [0, .02, -.01], pose, speed = 12, pole = null, w = 1, local = false, key = null, glide = .26, arc = 0, bend = null } = {}) { const g = this.hands[s]; g.bend = bend; if (key && g.key && g.key !== key && g.w > .3) { g.gl = 1; g.gd = glide; g.arc = arc; g.gp.copy(g.mp); g.gq.set(g.mq); for (let i = 0; i < 3; i++) g.go[i] = g.mo[i]; } g.key = key; g.tw = w; g.pos.copy(pos); g.q[0] = q.x; g.q[1] = q.y; g.q[2] = q.z; g.q[3] = q.w; g.off = off; g.speed = speed; g.pole = pole; g.isLocal = local; if (pose) { g.pose = pose; g.poseW = 1; } }
-  release(s, speed = 8) { const g = this.hands[s]; g.tw = 0; g.key = null; g.gl = 0; g.speed = speed; g.pose = HANDS.relaxed; g.poseW = 0; }
+  release(s, speed = 8) { const g = this.hands[s]; if (g.gl > 0 && g.tw) { /* in the middle of a glide: fade from where the hand is, not from where it was going */ g.pos.copy(g.mp); for (let i = 0; i < 4; i++) g.q[i] = g.mq[i]; g.off = [...g.mo]; g.isLocal = true; } g.tw = 0; g.key = null; g.gl = 0; g.speed = speed; g.pose = HANDS.relaxed; g.poseW = 0; }
   pose(s, pose, w = 1) { const g = this.hands[s]; g.pose = pose; g.poseW = w; }
   /** where the wrist has to be (model space) so that the hand holds world point pos with grip frame q */
+  /** take a hand over exactly where it is now: the next reach glides on from there */
+  seize(s) { const g = this.hands[s]; if (g.w > .3 && g.key) return; const { rig } = this, h = this.i('hand' + s), H = this.def.hand[s], W = rig.wp, B = rig.wq; q5.set(B[h * 4], B[h * 4 + 1], B[h * 4 + 2], B[h * 4 + 3]); v5.set(H.mcp.x, H.mcp.y, H.mcp.z).applyQuaternion(q5); g.mp.set(W[h * 3] + v5.x, W[h * 3 + 1] + v5.y, W[h * 3 + 2] + v5.z); q6.set(H.q[0], H.q[1], H.q[2], H.q[3]).premultiply(q5); g.mq[0] = q6.x; g.mq[1] = q6.y; g.mq[2] = q6.z; g.mq[3] = q6.w; for (let i = 0; i < 3; i++) g.mo[i] = 0; g.w = g.tw = 1; g.gl = 0; g.key = 'here'; }
   wrist(s, pos, q, off, pose, out) { const H = this.def.hand[s], m = H.mcp; q5.copy(this.h.group.quaternion).invert(); q6.copy(q).premultiply(q5); this.local(pos, out); v5.set((off[0]) * (s === 'L' ? 1 : -1), off[1] + (pose?.lift || 0), off[2]).applyQuaternion(q6); out.sub(v5); q5.set(-H.q[0], -H.q[1], -H.q[2], H.q[3]).premultiply(q6); return out.sub(v5.set(m.x, m.y, m.z).applyQuaternion(q5)); }
   doHands(dt) {
     const { rig, def } = this, G = this.h.group;
