@@ -10,7 +10,7 @@ import { wave, sea } from '../render/wave.js';
 import { clamp, lerp, damp, wrap, smooth, ease, rnd, qRot, ring } from '../core/m.js';
 
 const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), e = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), T = new Float32Array(4), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), SOLID = mask(ALL, G.WORLD | G.PROP | G.VEH), R = .26, H = .60, MID = R + H;
-let ctrl = null, ids = 1;
+let ctrl = null, ids = 1; const CC = {};
 // what hands close around, in the grip frame (see rig.js): x = to the thumb, y = out of the palm, z = to the finger tips
 const GRIP_ = SHAPES.box(.056, .0145, .0245, -.010, .0275, -.0166, .006, .165), FRAME_ = SHAPES.union(GRIP_, SHAPES.box(.022, .0135, .055, .032, .0275, .006, .003), SHAPES.box(.022, .013, .09, .072, .0275, .042, .003));
 export const RIM = { al: .62, tilt: .22, y: .0275, z: -.004 };
@@ -36,7 +36,7 @@ export class Person {
     this.pos = new THREE.Vector3(x, y ?? ground(x, z), z); this.vel = V(); this.yaw = yaw; this.hp = this.max = hp; this.state = 'foot'; this.want = { x: 0, z: 0, speed: 0, yaw: null }; this.grounded = true; this.airT = 0; this.fallV = 0; this.dead = false; this.t = 0; this.breath = 1; this.flinch = this.anim.flinch = { x: [0, 0, 0], v: [0, 0, 0] }; this.dents = Array.from({ length: 6 }, () => ({ d: 0, v: 0, t: 0, live: 0 })); this.weapon = null; this.lod = 0; this.turn = 0; this.under = false; this.stamina = 1; this.cool = 0; this.combo = 0; this.mood = MOOD.calm; this.wetK = 0; this.carry = V(); this.ahead = 0; this.hop = 0;
     human.group.position.copy(this.pos); human.group.rotation.y = yaw; game.scene?.add(human.group); this.anim.ground = (gx, gz) => { if (!this.footing || this.footing === 'ground') return ground(gx, gz, this.pos.y + .55); const h = this.phys.ray(gx, this.pos.y + .5, gz, 0, -1, 0, .95, SOLID, null, this.col); return h ? h.y : NaN; }; this.anim.onStep = (s, sp) => game.onStep?.(this, s, sp); this.anim.guard = dt => this.limbs?.(dt);
     const B = this.body = this.phys.w.createRigidBody(RP.RigidBodyDesc.kinematicPositionBased().setTranslation(x, this.pos.y + MID, z)); B.userData = this; this.col = this.phys.tag(this.phys.w.createCollider(RP.ColliderDesc.capsule(H, R).setCollisionGroups(mask(G.CHAR, G.PROP | G.DEB)), B), { kind: 'char', ref: this, mat: 'flesh' });
-    if (!ctrl) { ctrl = this.phys.w.createCharacterController(.015); ctrl.setMaxSlopeClimbAngle(.9); ctrl.setMinSlopeSlideAngle(1.0); ctrl.enableAutostep(.40, .12, true); ctrl.enableSnapToGround(.28); ctrl.setApplyImpulsesToDynamicBodies(true); ctrl.setCharacterMass(80); ctrl.setSlideEnabled(true); }
+    if (!ctrl) { ctrl = this.phys.w.createCharacterController(.015); ctrl.setMaxSlopeClimbAngle(.9); ctrl.setMinSlopeSlideAngle(1.0); ctrl.enableAutostep(.40, .12, true); ctrl.enableSnapToGround(.28); ctrl.setApplyImpulsesToDynamicBodies(false); ctrl.setSlideEnabled(true); }
   }
   bone(n, out = new THREE.Vector3()) { const i = this.human.rig.i(n) * 3, w = this.human.rig.wp; return out.set(w[i], w[i + 1], w[i + 2]).applyQuaternion(this.human.group.quaternion).add(this.human.group.position); }
   get head() { return this.bone('head', this._hd ??= V()); }
@@ -70,10 +70,19 @@ export class Person {
     const v = this.vel, p = this.pos; this.carry.set(this.stx / dt, 0, this.stz / dt); if (this.grounded && this.floorBody) { const B = this.floorBody; if (B.isValid?.() !== false) { const lv = B.linvel(), av = B.angvel(), C = B.translation(), rx = p.x - C.x, rz = p.z - C.z; this.carry.x += lv.x + av.y * rz; this.carry.z += lv.z - av.y * rx; this.yaw += av.y * dt; } }
     const was = this.grounded, go = (x, z) => { ctrl.computeColliderMovement(this.col, { x, y: v.y * dt, z }, undefined, SOLID, c2 => c2.handle !== this.col.handle); return ctrl.computedMovement(); }; let hx = (v.x + this.carry.x) * dt, hz = (v.z + this.carry.z) * dt; const L = Math.hypot(hx, hz); let paid = 1; if (this.ahead > 0) { paid = 1 - Math.min(this.ahead / Math.max(L, 1e-5), .6); this.ahead = Math.max(0, this.ahead - L * .6); hx *= paid; hz *= paid; }
     // a round foot needs a hand's breadth to get over a kerb, more than one short frame gives it: take it straight towards the kerb, give it back over the next frames (sliding down an edge gets further than planned, that is no obstacle)
-    let m = go(hx, hz), g = ctrl.computedGrounded(), up = false; const l = L * paid, bx = hx - m.x, bz = hz - m.z, B = Math.hypot(bx, bz); if (was && l > 1e-5 && m.y < .04 && B > l * .08 && bx * hx + bz * hz > 0) { const s = .085 / B, n = go(hx + bx * s, hz + bz * s); if (n.y > .008 && (n.x * bx + n.z * bz) / B > .035) { m = n; g = ctrl.computedGrounded(); up = true; this.ahead = Math.max(0, Math.hypot(m.x, m.z) - l); } }
+    let m = go(hx, hz), g = ctrl.computedGrounded(), up = false; const l = L * paid, bx = hx - m.x, bz = hz - m.z, B = Math.hypot(bx, bz); if (was && l > 1e-5 && m.y < .04 && B > l * .08 && bx * hx + bz * hz > 0) { const s = .085 / B, n = go(hx + bx * s, hz + bz * s); if (n.y > .008 && (n.x * bx + n.z * bz) / B > .035) { m = n; g = ctrl.computedGrounded(); up = true; this.ahead = Math.max(0, Math.hypot(m.x, m.z) - l); } } this.press(dt);
     if (was && g && Math.abs(m.y) > .03 && Math.abs(m.y) < .42) this.hop = clamp(this.hop - m.y, -.42, .42); p.x += m.x; p.y += m.y; p.z += m.z; this.body.setNextKinematicTranslation({ x: p.x, y: p.y + MID, z: p.z }); this.body.setTranslation({ x: p.x, y: p.y + MID, z: p.z }, true);
     const ax = m.x / dt / paid - this.carry.x, az = m.z / dt / paid - this.carry.z; if (!up && Math.hypot(ax, az) < Math.hypot(v.x, v.z) * .92) { const f = Math.min(.5, 1 - .5 ** (dt * 60)); v.x = lerp(v.x, ax, f); v.z = lerp(v.z, az, f); this.block = Math.min(1, (this.block || 0) + dt * 4); } else this.block = 0; if (v.y > 0 && m.y < v.y * dt * .4) v.y = 0; const lost = ground(p.x, p.z, p.y + 1.2); if (p.y < lost - .45 && p.y > -30) { p.y = lost; v.y = 0; }
     this.after(g, was, dt);
+  }
+  /** what he runs or leans against gets one man's strength: a crate goes along, a car hardly notices; and whoever stands on something weighs it down */
+  press(dt) {
+    const n = Math.min(6, ctrl.numComputedCollisions()), W = this.want, l = Math.hypot(W.x, W.z), k = l > .01 ? Math.min(1, l) * Math.max(W.speed, 1) / l : 0; let last = null;
+    for (let i = 0; i < n; i++) {
+      const c2 = ctrl.computedCollision(i, CC), B = c2?.collider?.parent(); if (!B || !B.isDynamic() || B === last) continue; last = B; const N = c2.normal1, w = c2.witness1, tag = this.phys.tags.get(c2.collider.handle), car = tag?.kind === 'veh'; if (car && tag.ref?.net) continue;
+      if (N.y > .7) { B.applyImpulseAtPoint({ x: 0, y: -780 * dt, z: 0 }, w, true); continue; } const h = Math.hypot(N.x, N.z); if (h < .3 || !k) continue; const nx = N.x / h, nz = N.z / h, into = -(W.x * nx + W.z * nz) * k; if (into < .1) continue;
+      const v = B.linvel(), dv = into + v.x * nx + v.z * nz, m = B.mass(); if (dv <= 0) continue; const J = car ? Math.min(560, into * 400) * dt : m < 40 ? m * dv * Math.min(1, dt * 24) : Math.min(m * dv * .5, 650 * dt); B.applyImpulseAtPoint({ x: -nx * J, y: 0, z: -nz * J }, w, true);
+    }
   }
   cheap(dt) {
     const v = this.vel, p = this.pos, was = this.grounded; p.x += v.x * dt + this.stx; p.z += v.z * dt + this.stz; p.y += v.y * dt; const h = ground(p.x, p.z, p.y + .6); let g = false; if (p.y <= h + (was ? .22 : .02)) { p.y = was ? damp(p.y, h, 24, dt) : h; g = true; }
